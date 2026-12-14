@@ -1,14 +1,14 @@
 {
-  "name": "Story Pot — Dark",
-  "short_name": "Story Pot",
-  "description": "A family memory archive. What we cooked, what we sang, what we said.",
+  "name": "Family Manual",
+  "short_name": "Family Manual",
+  "description": "A private family playbook of marriage advice, parenting wisdom, recipes, and life lessons.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0A0A0A",
   "theme_color": "#0A0A0A",
-  "categories": ["lifestyle", "social", "utilities"],
+  "categories": ["lifestyle", "family", "utilities"],
   "icons": [
     {
       "src": "booknotelogo.png",
