@@ -1,47 +1,28 @@
 /* ════════════════════════════════════════════════════════════════
-   STORY POT — HOME PAGE RENDERER (Dream Birds, four-slot model)
-   The home page has 4 fixed cards: Stories, Recipes, Songs, Poems.
-   For each category:
-     - If any recording in that category has a photo, show the most
-       recent photo + title big + "from [person]" small underneath.
-     - If multiple photos exist, tapping the card opens a gallery
-       overlay showing all photos in that category.
-     - If no photos yet, show the original placeholder card.
+   FAMILY MANUAL — HOME PAGE RENDERER
+   Renders the four Family Manual category cards and gallery view.
    ════════════════════════════════════════════════════════════════ */
 (function () {
     'use strict';
 
-    /* ─── Mode awareness ───
-       Story Pot has two modes: Family Archive and Team Archive.
-       Each mode has its own localStorage namespace. We read the
-       active mode and namespace our keys accordingly. */
+    /* Force Family Manual storage namespace */
     function activeMode() {
-        try { return localStorage.getItem('storypot-dark.active-mode') || 'family'; }
-        catch { return 'family'; }
-    }
-    function modeKey(suffix) {
-        return `storypot-dark.${activeMode()}.${suffix}`;
+        return 'family';
     }
 
-    /* ─── Mode bootstrap (masthead labels, logo swap, toggle wiring) ───
-       Applies on DOMContentLoaded. Mirrors the bootstrap in app.js so
-       index.html (which loads home.js, not app.js) gets the same
-       Family / Team toggle behavior. */
-    const MODE_KEY = 'storypot-dark.active-mode';
+    function modeKey(suffix) {
+        return `storypot-dark.family.${suffix}`;
+    }
+
     const MODE_LABELS = {
         family: {
-            eyebrow: 'A family memory archive',
+            eyebrow: 'Private family playbook',
             logo:    'booknotelogo2.png'
-        },
-        team: {
-            eyebrow: 'A team memory archive',
-            logo:    'twobookslogo.png'
         }
     };
 
     function applyMode() {
-        const mode = activeMode();
-        const labels = MODE_LABELS[mode] || MODE_LABELS.family;
+        const labels = MODE_LABELS.family;
 
         document.querySelectorAll('[data-mode-label]').forEach(el => {
             const key = el.getAttribute('data-mode-label');
@@ -51,74 +32,52 @@
         const logo = document.getElementById('masthead-logo');
         if (logo) logo.src = labels.logo;
 
-        document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
-            const isActive = btn.getAttribute('data-mode') === mode;
-            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-            btn.classList.toggle('mode-toggle-btn--active', isActive);
-        });
+        document.body.classList.remove('mode-team');
+        document.body.classList.add('mode-family');
 
-        document.body.classList.toggle('mode-team',   mode === 'team');
-        document.body.classList.toggle('mode-family', mode === 'family');
-
-        /* Update the browser chrome color to match the active mode.
-           The <meta name="theme-color"> tag controls the address-bar
-           tint on mobile browsers and the title-bar color in
-           installed PWAs. Family mode = near-black to match the
-           dark theme; Team mode = cool gray to match the light theme.
-           Must match the --paper value for the active mode in home.css. */
         const themeColorMeta = document.querySelector('meta[name="theme-color"]');
         if (themeColorMeta) {
-            themeColorMeta.setAttribute(
-                'content',
-                mode === 'team' ? '#F4F6FA' : '#0A0A0A'
-            );
+            themeColorMeta.setAttribute('content', '#0A0A0A');
         }
     }
 
-    function switchMode(newMode) {
-        if (newMode !== 'family' && newMode !== 'team') return;
-        if (newMode === activeMode()) return;
-        try { localStorage.setItem(MODE_KEY, newMode); } catch {}
-        window.location.reload();
-    }
-
-    function bindModeToggle() {
-        document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                switchMode(btn.getAttribute('data-mode'));
-            });
-        });
-    }
-
-    /* Storage keys — mode-scoped, must match app.js */
+    /* Storage keys — family-scoped */
     const KEY_PEOPLE     = modeKey('people.v1');
     const KEY_CATEGORIES = modeKey('categories.v1');
     const KEY_RECORDINGS = modeKey('recordings.v1');
 
-    /* IndexedDB config — shared across modes (blobs are content,
-       not context; the recording metadata knows the mode). */
+    /* IndexedDB config */
     const DB_NAME    = 'storypot-dark.archive';
     const STORE_NAME = 'media';
     const DB_VERSION = 1;
 
-    /* The four canonical home slots. The fourth slot's label and
-       placeholder text change per mode:
-         Family mode:  Stories, Recipes, Songs, Poems
-         Team mode:    Stories, Recipes, Songs, Jokes
-       All four use the same category IDs as app.js. */
-    const HOME_SLOTS_FAMILY = [
-        { id: 'story',  label: 'Stories', placeholder: 'Save memories and the voices behind them.', accent: '#C7568A' },
-        { id: 'recipe', label: 'Recipes', placeholder: 'Capture family cooking traditions, step by step.', accent: '#4A8C72' },
-        { id: 'song',   label: 'Songs',   placeholder: 'Preserve lullabies, hymns, and humming.', accent: '#6777FF' },
-        { id: 'poem',   label: 'Poems',   placeholder: 'Keep prayers, blessings, and handwritten words.', accent: '#B47828' }
+    /* Family Manual category slots (preserving existing category IDs) */
+    const HOME_SLOTS = [
+        {
+            id: 'story',
+            label: 'Marriage & Family',
+            placeholder: 'Marriage advice, raising kids, and lessons learned together.',
+            accent: '#C7568A'
+        },
+        {
+            id: 'recipe',
+            label: 'Family Recipes',
+            placeholder: 'Go-to meals, holiday dishes, and cooking traditions.',
+            accent: '#4A8C72'
+        },
+        {
+            id: 'song',
+            label: 'Life Lessons',
+            placeholder: 'Money habits, work ethic, resilience, and practical wisdom.',
+            accent: '#6777FF'
+        },
+        {
+            id: 'poem',
+            label: 'Letters & Traditions',
+            placeholder: 'Handwritten notes, family traditions, and keepsakes.',
+            accent: '#B47828'
+        }
     ];
-    const HOME_SLOTS_TEAM = [
-        { id: 'story',  label: 'Stories', placeholder: 'Storytime retros, founding stories, on-the-job moments.', accent: '#C7568A' },
-        { id: 'recipe', label: 'Recipes', placeholder: 'Recipe Fridays. Heritage Month. The shared kitchen.', accent: '#4A8C72' },
-        { id: 'song',   label: 'Songs',   placeholder: 'Team songs, anthems, celebrations.', accent: '#6777FF' },
-        { id: 'poem',   label: 'Jokes',   placeholder: 'Inside jokes, ice-breakers, things that make the team laugh.', accent: '#B47828' }
-    ];
-    const HOME_SLOTS = activeMode() === 'team' ? HOME_SLOTS_TEAM : HOME_SLOTS_FAMILY;
 
     /* ─── Storage helpers ─── */
     function loadJSON(key, fallback) {
@@ -162,17 +121,6 @@
         }
     }
 
-    /* ─── Helpers ─── */
-    function isLightOnColor(hex) {
-        const c = (hex || '#000').replace('#', '');
-        if (c.length < 6) return true;
-        const r = parseInt(c.slice(0, 2), 16);
-        const g = parseInt(c.slice(2, 4), 16);
-        const b = parseInt(c.slice(4, 6), 16);
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        return lum < 0.55;
-    }
-
     /* For a given category id, returns recordings in that category that
        have a photo, sorted newest first. */
     function recordingsWithPhotos(recordings, categoryId) {
@@ -195,7 +143,6 @@
         desc.textContent = slot.placeholder;
         card.appendChild(desc);
 
-        // Tapping a placeholder takes the user to the recorder
         card.addEventListener('click', () => {
             window.location.href = 'recorder.html';
         });
@@ -208,7 +155,6 @@
         const card = document.createElement('article');
         card.className = 'home-card home-card--photo';
 
-        // Photo at top
         const photoWrap = document.createElement('div');
         photoWrap.className = 'home-card-photo';
         const img = document.createElement('img');
@@ -216,7 +162,6 @@
         img.loading = 'lazy';
         photoWrap.appendChild(img);
 
-        // If multiple photos, show count badge
         if (allWithPhotos.length > 1) {
             const badge = document.createElement('span');
             badge.className = 'home-card-badge';
@@ -227,14 +172,12 @@
 
         card.appendChild(photoWrap);
 
-        // Load the photo asynchronously
         getBlob(latestRec.photoBlobId).then(record => {
             if (record && record.blob) {
                 img.src = URL.createObjectURL(record.blob);
             }
         }).catch(err => console.warn('[home] Photo load failed:', err));
 
-        // Caption: title big, "from [person]" small underneath
         const caption = document.createElement('div');
         caption.className = 'home-card-caption';
 
@@ -252,9 +195,6 @@
 
         card.appendChild(caption);
 
-        // Click behavior:
-        // - If only 1 photo, jump to recorder so user can play it back
-        // - If multiple, open the in-page gallery overlay for that category
         card.addEventListener('click', () => {
             if (allWithPhotos.length > 1) {
                 openGallery(slot, allWithPhotos);
@@ -270,7 +210,6 @@
     function openGallery(slot, recordings) {
         const people = loadJSON(KEY_PEOPLE, []);
 
-        // Build the overlay container
         const overlay = document.createElement('div');
         overlay.className = 'home-gallery-overlay';
         overlay.setAttribute('role', 'dialog');
@@ -280,7 +219,6 @@
         const panel = document.createElement('div');
         panel.className = 'home-gallery-panel';
 
-        // Header
         const head = document.createElement('header');
         head.className = 'home-gallery-head';
 
@@ -303,7 +241,6 @@
         sub.textContent = `${recordings.length} ${recordings.length === 1 ? 'photo' : 'photos'}`;
         panel.appendChild(sub);
 
-        // Grid of all photos in this category
         const grid = document.createElement('div');
         grid.className = 'home-gallery-grid';
 
@@ -350,7 +287,6 @@
         document.body.appendChild(overlay);
         document.body.classList.add('gallery-open');
 
-        // Close handlers
         function close() {
             document.body.classList.remove('gallery-open');
             if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
@@ -361,7 +297,6 @@
         }
         closeBtn.addEventListener('click', close);
         overlay.addEventListener('click', (e) => {
-            // Click outside the panel closes
             if (e.target === overlay) close();
         });
         document.addEventListener('keydown', onKey);
@@ -375,34 +310,26 @@
         const recordings = loadJSON(KEY_RECORDINGS, []);
         const people     = loadJSON(KEY_PEOPLE, []);
 
-        console.log('[home] Rendering with', recordings.length, 'recordings');
-        const photoCount = recordings.filter(r => r.photoBlobId).length;
-        console.log('[home] Recordings with photos:', photoCount);
-
         const wrapper = document.createElement('div');
 
-        // Section header
         const head = document.createElement('div');
         head.className = 'home-section-head';
         const headLabel = document.createElement('h2');
         headLabel.className = 'home-section-label';
-        headLabel.textContent = activeMode() === 'team' ? 'In the team pot' : 'In the pot';
+        headLabel.textContent = 'In the manual';
         head.appendChild(headLabel);
         wrapper.appendChild(head);
 
-        // 4-slot grid
         const grid = document.createElement('div');
         grid.className = 'home-grid';
 
         HOME_SLOTS.forEach(slot => {
             const withPhotos = recordingsWithPhotos(recordings, slot.id);
             if (withPhotos.length > 0) {
-                // Show the most recent photo card
                 const latest = withPhotos[0];
                 const person = people.find(p => p.id === latest.personId);
                 grid.appendChild(buildPhotoCard(slot, latest, person, withPhotos));
             } else {
-                // No photos in this category yet — show placeholder
                 grid.appendChild(buildPlaceholderCard(slot));
             }
         });
@@ -412,15 +339,11 @@
         container.appendChild(wrapper);
     }
 
-    /* On-load entry point — apply mode UI first so the masthead is
-       correct before render() paints the cards. */
     function init() {
         applyMode();
-        bindModeToggle();
         render();
     }
 
-    /* Run on load. Re-render when the user comes back from the recorder. */
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {
@@ -431,8 +354,6 @@
         if (document.visibilityState === 'visible') render();
     });
 
-    /* Expose the same global the old inline script published, in case
-       any other code (or a future page) wants to query/apply mode. */
     window.StoryPotMode = { get: activeMode, apply: applyMode };
 
 })();
