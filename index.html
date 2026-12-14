@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Story Pot — A tradition memory archive</title>
+<title>Family Manual</title>
 <meta name="theme-color" content="#0A0A0A" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +13,8 @@
 <link rel="stylesheet" href="home.css" />
 
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" href="booknotelogo.png"><!--adding note to test if app opens on home-->
+<link rel="icon" type="image/png" href="booknotelogo.png">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -21,82 +22,50 @@
   <!-- HERO -->
   <header class="hero">
 
-    <!-- Top row: small logo + wordmark on the left, mode toggle and
-         small version caption on the right. Logo is sized down to ~48px
-         on phones so the toggle and version fit comfortably on the same
-         line without clipping off the right edge. -->
     <div class="hero-topbar">
       <div class="hero-wordmark">
         <img src="twobookslogo.png" id="masthead-logo" alt="">
-        <span class="hero-wordmark-big">Story</span><span class="hero-wordmark-small">pot</span>
+        <span class="hero-wordmark-big">Family</span><span class="hero-wordmark-small">Manual</span>
       </div>
 
       <div class="hero-topbar-right">
-        <!-- Mode toggle: Family Archive vs Team Archive -->
-        <div class="mode-toggle" id="modeToggle" role="group" aria-label="Archive type">
-          <button type="button" class="mode-toggle-btn" data-mode="family" aria-pressed="true">Family</button>
-          <button type="button" class="mode-toggle-btn" data-mode="team" aria-pressed="false">Team</button>
-        </div>
+        <button type="button" id="googleSignInBtn" class="mode-toggle-btn" aria-live="polite">
+          Sign in with Google
+        </button>
         <span class="hero-version">v.1</span>
       </div>
     </div>
 
-    <!-- Eyebrow -->
-    <p class="hero-eyebrow" data-mode-label="eyebrow">A tradition memory archive</p>
+    <p class="hero-eyebrow" data-mode-label="eyebrow">Private family playbook</p>
 
-    <!-- Big editorial headline. The slogan is one strong line, italic indigo
-         emphasis on the operative phrase. -->
     <h1 class="hero-headline">
-      What we cooked,<br>
-      what we <em>sang,</em><br>
-      what we said.
+      What we <em>built,</em><br>
+      what we <em>learned,</em><br>
+      what we cook.
     </h1>
 
-    <!-- Supporting line -->
     <p class="hero-sub">
-      Record your grandmother's recipes, your father's songs, your aunt's stories
-      &mdash; in their voice, transcribed in your family archive. Share recipes,
-      songs, jokes, stories at work. Share with friends and relatives.
+      Marriage wisdom, parenting lessons, family recipes, and life advice
+      &mdash; captured by voice, video, photo, and notes in a shared family vault.
     </p>
 
-    <!-- Primary CTA -->
     <a href="recorder.html" class="hero-cta">
-      Begin
+      Add an entry
       <span class="hero-cta-arrow" aria-hidden="true">&rarr;</span>
     </a>
 
-    <!-- Trust line -->
-    <p class="hero-trust">No account &middot; Stays on your device</p>
+    <p class="hero-trust" id="vaultStatusLine">Invite-only &middot; Syncs to Family Manual Vault</p>
 
   </header>
 
-  <!-- Recordings dashboard -->
+  <!-- Entries dashboard -->
   <section class="home-recordings" id="homeRecordings" aria-live="polite">
     <!-- home.js renders into here -->
   </section>
 
-  <!-- Feedback footer -->
-  <footer class="home-feedback" aria-label="Send feedback">
-    <p class="home-feedback-eyebrow">Still in private pilot</p>
-    <p class="home-feedback-line">
-      You&rsquo;re one of the first to try Story Pot.
-      <br />The founder reads every response.
-    </p>
-    <a
-      href="https://tally.so/r/zxGx9Z"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="home-feedback-cta"
-    >
-      Tell us what you think
-      <span class="home-feedback-arrow" aria-hidden="true">&rarr;</span>
-    </a>
-    <p class="home-feedback-meta">Takes about 3 minutes &middot; 8 questions</p>
-  </footer>
-
 </div>
 
-<!-- Mode bootstrap + home renderer. Both live in home.js. -->
+<script src="gdrive-sync.js" defer></script>
 <script src="home.js" defer></script>
 </body>
 </html>
