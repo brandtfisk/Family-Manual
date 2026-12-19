@@ -1,0 +1,414 @@
+/* ════════════════════════════════════════════════════════════════
+   FAMILY MANUAL — GOOGLE DRIVE SYNC
+   Signs in with Google Identity Services and syncs metadata +
+   media blobs to the shared "Family Manual Vault" folder.
+   ════════════════════════════════════════════════════════════════ */
+(function () {
+    'use strict';
+
+    const CLIENT_ID = '272982680734-ivfu1uenl9ppo1k4rs9bcnd3uom1vjr0.apps.googleusercontent.com';
+    const VAULT_FOLDER_ID = '16X0-iFYp33PsOJoglcI8xkbHKpHkXrVY';
+    const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+    const INDEX_FILENAME = 'family-manual-index.json';
+    const TOKEN_STORAGE_KEY = 'family-manual.gdrive.token';
+
+    const KEY_PEOPLE = 'storypot-dark.family.people.v1';
+    const KEY_CATEGORIES = 'storypot-dark.family.categories.v1';
+    const KEY_RECORDINGS = 'storypot-dark.family.recordings.v1';
+    const DB_NAME = 'storypot-dark.archive';
+    const STORE_NAME = 'media';
+    const DB_VERSION = 1;
+
+    let accessToken = null;
+    let tokenExpiresAt = 0;
+    let tokenClient = null;
+    let pendingAuthResolvers = [];
+    let pushTimer = null;
+
+    function loadSavedToken() {
+        try {
+            const raw = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed.token && parsed.expiresAt && Date.now() < parsed.expiresAt - 15000) {
+                accessToken = parsed.token;
+                tokenExpiresAt = parsed.expiresAt;
+            }
+        } catch {}
+    }
+
+    function saveToken(token, expiresInSec) {
+        tokenExpiresAt = Date.now() + (Number(expiresInSec || 3600) * 1000);
+        accessToken = token;
+        try {
+            sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({
+                token: accessToken,
+                expiresAt: tokenExpiresAt
+            }));
+        } catch {}
+    }
+
+    function clearToken() {
+        accessToken = null;
+        tokenExpiresAt = 0;
+        try { sessionStorage.removeItem(TOKEN_STORAGE_KEY); } catch {}
+    }
+
+    function isSignedIn() {
+        return Boolean(accessToken && Date.now() < tokenExpiresAt - 15000);
+    }
+
+    function updateUI(statusText, signedIn) {
+        const btn = document.getElementById('googleSignInBtn');
+        const statusEl = document.getElementById('vaultStatusLine');
+        if (btn) {
+            btn.textContent = signedIn ? 'Synced with Google' : 'Sign in with Google';
+            btn.setAttribute('aria-pressed', signedIn ? 'true' : 'false');
+        }
+        if (statusEl && statusText) {
+            statusEl.textContent = statusText;
+        }
+    }
+
+    function ensureTokenClient() {
+        if (tokenClient) return tokenClient;
+        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+            throw new Error('Google Identity Services not loaded yet.');
+        }
+        tokenClient = window.google.accounts.oauth2.initTokenClient({
+            client_id: CLIENT_ID,
+            scope: SCOPE,
+            callback: (resp) => {
+                const resolvers = pendingAuthResolvers.splice(0, pendingAuthResolvers.length);
+                if (!resp || resp.error) {
+                    const err = new Error(resp && resp.error ? resp.error : 'Google sign-in failed.');
+                    resolvers.forEach(r => r.reject(err));
+                    return;
+                }
+                saveToken(resp.access_token, resp.expires_in);
+                updateUI('Connected · Family Manual Vault', true);
+                resolvers.forEach(r => r.resolve(accessToken));
+            }
+        });
+        return tokenClient;
+    }
+
+    function signIn(promptMode) {
+        if (isSignedIn() && !promptMode) {
+            return Promise.resolve(accessToken);
+        }
+        return new Promise((resolve, reject) => {
+            try {
+                const client = ensureTokenClient();
+                pendingAuthResolvers.push({ resolve, reject });
+                client.requestAccessToken({ prompt: promptMode || (accessToken ? '' : 'consent') });
+            } catch (err) {
+                reject(err);
+            }
+        });
+    }
+
+    async function driveFetch(url, options = {}) {
+        const token = await signIn('');
+        const headers = new Headers(options.headers || {});
+        headers.set('Authorization', `Bearer ${token}`);
+        const res = await fetch(url, { ...options, headers });
+        if (res.status === 401) {
+            clearToken();
+            throw new Error('Google session expired. Sign in again.');
+        }
+        return res;
+    }
+
+    async function findFileInVault(filename) {
+        const safeName = filename.replace(/'/g, "\\'");
+        const q = encodeURIComponent(
+            `'${VAULT_FOLDER_ID}' in parents and name = '${safeName}' and trashed = false`
+        );
+        const res = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=10`
+        );
+        if (!res.ok) throw new Error(`Drive search failed (${res.status})`);
+        const data = await res.json();
+        return (data.files && data.files[0]) || null;
+    }
+
+    async function downloadJsonFile(fileId) {
+        const res = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+        );
+        if (!res.ok) throw new Error(`Drive download failed (${res.status})`);
+        return res.json();
+    }
+
+    async function downloadBlobFile(fileId) {
+        const res = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+        );
+        if (!res.ok) throw new Error(`Drive media download failed (${res.status})`);
+        return res.blob();
+    }
+
+    async function uploadJsonFile(filename, payload, existingFileId) {
+        const boundary = 'fm_boundary_' + Date.now();
+        const metadata = existingFileId
+            ? { name: filename, mimeType: 'application/json' }
+            : { name: filename, mimeType: 'application/json', parents: [VAULT_FOLDER_ID] };
+
+        const body =
+            `--${boundary}\r\n` +
+            `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
+            `${JSON.stringify(metadata)}\r\n` +
+            `--${boundary}\r\n` +
+            `Content-Type: application/json\r\n\r\n` +
+            `${JSON.stringify(payload, null, 2)}\r\n` +
+            `--${boundary}--`;
+
+        const url = existingFileId
+            ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart`
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+        const method = existingFileId ? 'PATCH' : 'POST';
+
+        const res = await driveFetch(url, {
+            method,
+            headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+            body
+        });
+        if (!res.ok) throw new Error(`Drive JSON upload failed (${res.status})`);
+        return res.json();
+    }
+
+    async function uploadBlobFile(filename, blob) {
+        const boundary = 'fm_blob_' + Date.now();
+        const mimeType = blob.type || 'application/octet-stream';
+        const metadata = {
+            name: filename,
+            mimeType,
+            parents: [VAULT_FOLDER_ID]
+        };
+
+        const metaPart = new TextEncoder().encode(
+            `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+            `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`
+        );
+        const endPart = new TextEncoder().encode(`\r\n--${boundary}--`);
+        const blobBuf = new Uint8Array(await blob.arrayBuffer());
+
+        const body = new Uint8Array(metaPart.length + blobBuf.length + endPart.length);
+        body.set(metaPart, 0);
+        body.set(blobBuf, metaPart.length);
+        body.set(endPart, metaPart.length + blobBuf.length);
+
+        const res = await driveFetch(
+            'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+            {
+                method: 'POST',
+                headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+                body
+            }
+        );
+        if (!res.ok) throw new Error(`Drive media upload failed (${res.status})`);
+        return res.json();
+    }
+
+    function openMediaDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function getBlobRecord(blobId) {
+        if (!blobId) return null;
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).get(blobId);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function saveBlobRecord(blob, mimeType, durationMs) {
+        const db = await openMediaDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const req = tx.objectStore(STORE_NAME).add({
+                blob,
+                mimeType: mimeType || blob.type || 'application/octet-stream',
+                durationMs: durationMs || 0,
+                createdAt: Date.now()
+            });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    function readLocalMetadata() {
+        const parse = (k, fallback) => {
+            try {
+                const raw = localStorage.getItem(k);
+                return raw ? JSON.parse(raw) : fallback;
+            } catch {
+                return fallback;
+            }
+        };
+        return {
+            people: parse(KEY_PEOPLE, []),
+            categories: parse(KEY_CATEGORIES, []),
+            recordings: parse(KEY_RECORDINGS, []),
+            updatedAt: Date.now()
+        };
+    }
+
+    function writeLocalMetadata(data) {
+        if (Array.isArray(data.people)) {
+            localStorage.setItem(KEY_PEOPLE, JSON.stringify(data.people));
+        }
+        if (Array.isArray(data.categories)) {
+            localStorage.setItem(KEY_CATEGORIES, JSON.stringify(data.categories));
+        }
+        if (Array.isArray(data.recordings)) {
+            localStorage.setItem(KEY_RECORDINGS, JSON.stringify(data.recordings));
+        }
+    }
+
+    async function uploadRecordingMedia(rec) {
+        if (!isSignedIn() || !rec) return rec;
+        let changed = false;
+        const next = { ...rec };
+
+        if (next.blobId && !next.driveMediaFileId) {
+            const recBlob = await getBlobRecord(next.blobId);
+            if (recBlob && recBlob.blob) {
+                const ext = (recBlob.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+                const uploaded = await uploadBlobFile(`fm-media-${next.id}.${ext}`, recBlob.blob);
+                next.driveMediaFileId = uploaded.id;
+                changed = true;
+            }
+        }
+
+        if (next.photoBlobId && !next.drivePhotoFileId) {
+            const photoBlob = await getBlobRecord(next.photoBlobId);
+            if (photoBlob && photoBlob.blob) {
+                const uploaded = await uploadBlobFile(`fm-photo-${next.id}.jpg`, photoBlob.blob);
+                next.drivePhotoFileId = uploaded.id;
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            const current = readLocalMetadata();
+            current.recordings = (current.recordings || []).map(r => (r.id === next.id ? next : r));
+            current.updatedAt = Date.now();
+            writeLocalMetadata(current);
+        }
+        return next;
+    }
+
+    async function hydrateRemoteMedia(recordings) {
+        const list = Array.isArray(recordings) ? recordings : [];
+        const hydrated = [];
+        for (const rec of list) {
+            const next = { ...rec };
+            if (!next.blobId && next.driveMediaFileId) {
+                try {
+                    const blob = await downloadBlobFile(next.driveMediaFileId);
+                    next.blobId = await saveBlobRecord(blob, next.mimeType || blob.type, next.durationMs || 0);
+                } catch (err) {
+                    console.warn('[gdrive-sync] Media hydrate failed:', err);
+                }
+            }
+            if (!next.photoBlobId && next.drivePhotoFileId) {
+                try {
+                    const blob = await downloadBlobFile(next.drivePhotoFileId);
+                    next.photoBlobId = await saveBlobRecord(blob, 'image/jpeg', 0);
+                } catch (err) {
+                    console.warn('[gdrive-sync] Photo hydrate failed:', err);
+                }
+            }
+            hydrated.push(next);
+        }
+        return hydrated;
+    }
+
+    async function pushIndex() {
+        if (!isSignedIn()) return null;
+        const existing = await findFileInVault(INDEX_FILENAME);
+        const localData = readLocalMetadata();
+        return uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
+    }
+
+    function schedulePushIndex() {
+        if (!isSignedIn()) return;
+        clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => {
+            pushIndex().catch(err => console.warn('[gdrive-sync] Push failed:', err));
+        }, 600);
+    }
+
+    async function syncVault() {
+        updateUI('Syncing with Family Manual Vault…', true);
+        const existing = await findFileInVault(INDEX_FILENAME);
+        const localData = readLocalMetadata();
+
+        if (!existing) {
+            await uploadJsonFile(INDEX_FILENAME, localData, null);
+            updateUI('Synced · Family Manual Vault', true);
+            return localData;
+        }
+
+        const remoteData = await downloadJsonFile(existing.id);
+        const localCount = (localData.recordings || []).length;
+        const remoteCount = (remoteData.recordings || []).length;
+
+        if ((remoteData.updatedAt || 0) > (localData.updatedAt || 0) && remoteCount >= localCount) {
+            const hydratedRecordings = await hydrateRemoteMedia(remoteData.recordings || []);
+            const merged = { ...remoteData, recordings: hydratedRecordings };
+            writeLocalMetadata(merged);
+            updateUI('Synced from Vault', true);
+            return merged;
+        }
+
+        await uploadJsonFile(INDEX_FILENAME, localData, existing.id);
+        updateUI('Synced to Vault', true);
+        return localData;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadSavedToken();
+        if (isSignedIn()) {
+            updateUI('Connected · Family Manual Vault', true);
+        }
+        const signInBtn = document.getElementById('googleSignInBtn');
+        if (signInBtn) {
+            signInBtn.addEventListener('click', async () => {
+                try {
+                    await signIn('consent');
+                    await syncVault();
+                    window.location.reload();
+                } catch (err) {
+                    console.warn('[gdrive-sync]', err);
+                    updateUI(err.message || 'Sign-in failed', false);
+                }
+            });
+        }
+    });
+
+    window.FamilyManualDrive = {
+        signIn,
+        isSignedIn,
+        pushIndex,
+        schedulePushIndex,
+        syncVault,
+        uploadRecordingMedia,
+        uploadBlobFile
+    };
+})();
