@@ -1,26 +1,22 @@
 'use strict';
 
-const CACHE_VERSION = 'storypot-dark-v17';
+const CACHE_VERSION = 'family-manual-v18';
 const ASSETS = [
     './',
     './index.html',
     './home.css',
     './home.js',
+    './gdrive-sync.js',
     './recorder.html',
     './style.css',
     './app.js',
     './card.html',
     './manifest.json',
     './booknotelogo.png',
-    './booknotelogo2.png',
-    './booknotelogo-team.png'
+    './booknotelogo2.png'
 ];
 
 self.addEventListener('install', (event) => {
-    // Use individual cache.put() calls instead of cache.addAll() so that
-    // a missing file (e.g., a logo variant not yet uploaded) doesn't
-    // abort the entire install. Each asset is fetched independently;
-    // failures are logged and skipped.
     event.waitUntil(
         caches.open(CACHE_VERSION).then(cache => {
             return Promise.all(ASSETS.map(url => {
