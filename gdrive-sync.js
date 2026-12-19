@@ -24,6 +24,7 @@
     let tokenClient = null;
     let pendingAuthResolvers = [];
     let pushTimer = null;
+    let syncPromise = null;
 
     function loadSavedToken() {
         try {
@@ -120,17 +121,22 @@
         return res;
     }
 
-    async function findFileInVault(filename) {
+    async function findAllFilesInVault(filename) {
         const safeName = filename.replace(/'/g, "\\'");
         const q = encodeURIComponent(
             `'${VAULT_FOLDER_ID}' in parents and name = '${safeName}' and trashed = false`
         );
         const res = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&pageSize=10`
+            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=20`
         );
         if (!res.ok) throw new Error(`Drive search failed (${res.status})`);
         const data = await res.json();
-        return (data.files && data.files[0]) || null;
+        return data.files || [];
+    }
+
+    async function findFileInVault(filename) {
+        const files = await findAllFilesInVault(filename);
+        return files[0] || null;
     }
 
     async function downloadJsonFile(fileId) {
@@ -341,9 +347,15 @@
 
     async function pushIndex() {
         if (!isSignedIn()) return null;
-        const existing = await findFileInVault(INDEX_FILENAME);
-        const localData = readLocalMetadata();
-        return uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
+        if (syncPromise) return syncPromise;
+        syncPromise = (async () => {
+            const existing = await findFileInVault(INDEX_FILENAME);
+            const localData = readLocalMetadata();
+            return uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
+        })().finally(() => {
+            syncPromise = null;
+        });
+        return syncPromise;
     }
 
     function schedulePushIndex() {
@@ -355,31 +367,37 @@
     }
 
     async function syncVault() {
-        updateUI('Syncing with Family Manual Vault…', true);
-        const existing = await findFileInVault(INDEX_FILENAME);
-        const localData = readLocalMetadata();
+        if (syncPromise) return syncPromise;
+        syncPromise = (async () => {
+            updateUI('Syncing with Family Manual Vault…', true);
+            const existing = await findFileInVault(INDEX_FILENAME);
+            const localData = readLocalMetadata();
 
-        if (!existing) {
-            await uploadJsonFile(INDEX_FILENAME, localData, null);
-            updateUI('Synced · Family Manual Vault', true);
+            if (!existing) {
+                await uploadJsonFile(INDEX_FILENAME, localData, null);
+                updateUI('Synced · Family Manual Vault', true);
+                return localData;
+            }
+
+            const remoteData = await downloadJsonFile(existing.id);
+            const localCount = (localData.recordings || []).length;
+            const remoteCount = (remoteData.recordings || []).length;
+
+            if ((remoteData.updatedAt || 0) > (localData.updatedAt || 0) && remoteCount >= localCount) {
+                const hydratedRecordings = await hydrateRemoteMedia(remoteData.recordings || []);
+                const merged = { ...remoteData, recordings: hydratedRecordings };
+                writeLocalMetadata(merged);
+                updateUI('Synced from Vault', true);
+                return merged;
+            }
+
+            await uploadJsonFile(INDEX_FILENAME, localData, existing.id);
+            updateUI('Synced to Vault', true);
             return localData;
-        }
-
-        const remoteData = await downloadJsonFile(existing.id);
-        const localCount = (localData.recordings || []).length;
-        const remoteCount = (remoteData.recordings || []).length;
-
-        if ((remoteData.updatedAt || 0) > (localData.updatedAt || 0) && remoteCount >= localCount) {
-            const hydratedRecordings = await hydrateRemoteMedia(remoteData.recordings || []);
-            const merged = { ...remoteData, recordings: hydratedRecordings };
-            writeLocalMetadata(merged);
-            updateUI('Synced from Vault', true);
-            return merged;
-        }
-
-        await uploadJsonFile(INDEX_FILENAME, localData, existing.id);
-        updateUI('Synced to Vault', true);
-        return localData;
+        })().finally(() => {
+            syncPromise = null;
+        });
+        return syncPromise;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -412,3 +430,4 @@
         uploadBlobFile
     };
 })();
+```[cite: 4]
