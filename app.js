@@ -310,102 +310,38 @@ migrateLegacyKeysToFamilyMode();
      - { id, blob, mimeType, durationMs, createdAt }
    ──────────────────────────────────────────────────────────── */
 
-// Main function that creates and manages the archive system
 function createArchive() {
-
-    // Name of the IndexedDB database
     const DB_NAME = 'storypot-dark.archive';
-
-    // Name of the object store (similar to a table in SQL)
     const STORE_NAME = 'media';
-
-    // Database version number
-    // If this number changes later, IndexedDB triggers onupgradeneeded
     const DB_VERSION = 1;
+    let _db = null;
 
-    // Variable to hold the database connection once opened
-    let _db = null; // let_db = null is mutable private state; the underscore prefix is a conventional meaning "private don't 
-    // touch from the outside"
-
-    /* 
-      Open (or create) the database.
-      Called lazily = only opens when needed.
-    */
     function _openDB() {
-
-        // If database already exists in memory,
-        // immediately return it as a resolved Promise
         if (_db) return Promise.resolve(_db);
-
-        // Return a Promise because IndexedDB is asynchronous
         return new Promise((resolve, reject) => {
-
-            // Check if browser supports IndexedDB
             if (!window.indexedDB) {
-
-                // Reject promise with error message
                 reject(new Error('IndexedDB not supported in this browser.'));
-
-                // Stop execution
                 return;
             }
-
-            // Open database with name + version
-            // If database doesn't exist, browser creates it
             const req = indexedDB.open(DB_NAME, DB_VERSION);
-
-            // If database opening fails
             req.onerror = () => reject(req.error);
-
-            // Runs ONLY:
-            // - first database creation
-            // - or when DB_VERSION changes
             req.onupgradeneeded = (e) => {
-
-                // Get database object from event
                 const db = e.target.result;
-
-                // Check if object store already exists
                 if (!db.objectStoreNames.contains(STORE_NAME)) {
-
-                    // Create object store called "media"
                     db.createObjectStore(STORE_NAME, {
-
-                        // Each record gets an "id" property
                         keyPath: 'id',
-
-                        // Automatically increment IDs
                         autoIncrement: true
                     });
                 }
             };
-
-            // Runs when database successfully opens
             req.onsuccess = () => {
-
-                // Save database connection in memory
                 _db = req.result;
-
-                // Resolve promise with database connection
                 resolve(_db);
             };
         });
     }
 
-    /* Wrap an IDB transaction in a Promise. */
-    function _txn(mode, fn) {
-        return _openDB().then(db => new Promise((resolve, reject) => {
-            const tx = db.transaction(STORE_NAME, mode);
-            const store = tx.objectStore(STORE_NAME);
-            const result = fn(store);
-            tx.oncomplete = () => resolve(result);
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error);
-        }));
-    }
-
     return {
-        /* Save a blob, return the auto-generated id. */
         async saveBlob(blob, mimeType, durationMs) {
             const db = await _openDB();
             return new Promise((resolve, reject) => {
@@ -418,7 +354,6 @@ function createArchive() {
             });
         },
 
-        /* Fetch a blob record by id. Returns { blob, mimeType, ... } or null. */
         async getBlob(id) {
             const db = await _openDB();
             return new Promise((resolve, reject) => {
@@ -430,7 +365,6 @@ function createArchive() {
             });
         },
 
-        /* Delete a blob by id. */
         async deleteBlob(id) {
             const db = await _openDB();
             return new Promise((resolve, reject) => {
@@ -442,7 +376,6 @@ function createArchive() {
             });
         },
 
-        /* Estimate current storage usage (for the storage meter). */
         async getStorageEstimate() {
             if (navigator.storage && navigator.storage.estimate) {
                 try {
@@ -470,9 +403,6 @@ function createPersonStore() {
     const KEY_RECORDINGS = modeKey('recordings.v1');
     const KEY_META       = modeKey('meta.v1');
 
-    /* Default categories shipped with the app — mode-specific.
-       Family: Recipe / Song / Story / Poem
-       Team:   Recipe / Song / Story / Joke */
     const DEFAULT_CATEGORIES = MODE_LABELS[activeMode()].defaultCategories.map(c => ({ ...c }));
 
     function _loadJSON(key, fallback) {
@@ -499,44 +429,28 @@ function createPersonStore() {
     let _recordings = _loadJSON(KEY_RECORDINGS, []);
     let _meta       = _loadJSON(KEY_META, { hasSeenTranscribeNote: false });
 
-    /* Migration: ensure every default category exists in saved data, AND
-       merge any user-created duplicates that match a default by name.
-
-       Earlier versions of Folder 3 only shipped 3 categories (recipe/song/story).
-       The home page reserves a 4th slot for Poems, so if Poem is missing,
-       silently add it so future recordings can use it.
-
-       If the user already created a custom category with the same name as a
-       new default (e.g., they made their own "Poem" category before this
-       update), reassign their recordings to the built-in category id and
-       remove the duplicate. Runs once per page load. */
     (function ensureDefaultCategories() {
         let categoriesChanged = false;
         let recordingsChanged = false;
 
         DEFAULT_CATEGORIES.forEach(defaultCat => {
             const builtinExists = _categories.some(c => c.id === defaultCat.id);
-
-            // Look for a user-created duplicate (same name, different id)
             const duplicate = _categories.find(c =>
                 c.id !== defaultCat.id &&
                 c.name.toLowerCase().trim() === defaultCat.name.toLowerCase().trim()
             );
 
             if (duplicate) {
-                // Reassign recordings from the duplicate to the built-in id
                 _recordings.forEach(rec => {
                     if (rec.categoryId === duplicate.id) {
                         rec.categoryId = defaultCat.id;
                         recordingsChanged = true;
                     }
                 });
-                // Remove the duplicate from the categories list
                 _categories = _categories.filter(c => c.id !== duplicate.id);
                 categoriesChanged = true;
             }
 
-            // Add the built-in category if it doesn't exist yet
             if (!builtinExists) {
                 _categories.push(defaultCat);
                 categoriesChanged = true;
@@ -546,7 +460,6 @@ function createPersonStore() {
         if (categoriesChanged) _saveJSON(KEY_CATEGORIES, _categories);
         if (recordingsChanged) _saveJSON(KEY_RECORDINGS, _recordings);
     })();
-
 
     const _listeners = [];
 
@@ -564,7 +477,6 @@ function createPersonStore() {
     }
 
     return {
-        /* People */
         getPeople: () => [..._people],
         addPerson(person) {
             const p = {
@@ -605,7 +517,6 @@ function createPersonStore() {
             return true;
         },
 
-        /* Categories */
         getCategories: () => [..._categories],
         addCategory(cat) {
             const c = {
@@ -623,7 +534,6 @@ function createPersonStore() {
             return _categories.find(c => c.id === id) || null;
         },
 
-        /* Recordings */
         getRecordings: () => [..._recordings],
         addRecording(rec) {
             const r = {
@@ -639,7 +549,7 @@ function createPersonStore() {
                 photoBlobId: rec.photoBlobId || null,
                 createdAt: Date.now()
             };
-            _recordings.unshift(r);  // newest first
+            _recordings.unshift(r);
             _saveJSON(KEY_RECORDINGS, _recordings);
             _emit();
             return r;
@@ -664,7 +574,6 @@ function createPersonStore() {
             return _recordings.find(r => r.id === id) || null;
         },
 
-        /* Meta — flags like "has seen transcribe disclosure" */
         getMeta: () => ({ ..._meta }),
         setMeta(patch) {
             _meta = { ..._meta, ...patch };
@@ -685,12 +594,6 @@ function createPersonStore() {
 
 /* ─────────────────────────────────────────────────────────────
    MEDIA RECORDER FACTORY — wraps the MediaRecorder API
-   Handles audio-only and audio+video. Returns a blob when
-   stopped. Also drives the live waveform via Web Audio analyser.
-
-   Mobile note: iOS Safari only supports MediaRecorder since
-   iOS 14.3, and only with specific MIME types. We feature-detect
-   the supported type rather than guessing.
    ──────────────────────────────────────────────────────────── */
 
 function createMediaRecorder() {
@@ -703,12 +606,10 @@ function createMediaRecorder() {
     let _startTime  = 0;
     let _pausedTime = 0;
     let _pauseStart = 0;
-    let _state      = 'idle';  // 'idle' | 'recording' | 'paused' | 'stopped'
+    let _state      = 'idle';
     let _waveCallback = null;
     let _waveRafId  = null;
 
-    /* Pick the best MIME type the current browser actually supports.
-       Order matters: try the most modern first, fall back gracefully. */
     function _pickMimeType(mode) {
         if (mode === 'video') {
             const candidates = [
@@ -736,18 +637,16 @@ function createMediaRecorder() {
         return '';
     }
 
-    /* Drive the live waveform — sample audio amplitude and call back. */
     function _startWaveLoop() {
         if (!_analyser || !_waveCallback) return;
         const data = new Uint8Array(_analyser.frequencyBinCount);
         const tick = () => {
             if (_state !== 'recording') return;
             _analyser.getByteFrequencyData(data);
-            // Average of low-mid frequencies for a usable amplitude
             let sum = 0;
             const len = Math.min(32, data.length);
             for (let i = 0; i < len; i++) sum += data[i];
-            const avg = sum / len / 255;  // 0..1
+            const avg = sum / len / 255;
             _waveCallback(avg);
             _waveRafId = requestAnimationFrame(tick);
         };
@@ -755,14 +654,12 @@ function createMediaRecorder() {
     }
 
     return {
-        /* Start recording. Returns a Promise that resolves when ready. */
         async start({ mode, videoEl, onWave }) {
             if (_state === 'recording') return;
             _mode = mode === 'video' ? 'video' : 'audio';
             _waveCallback = onWave || null;
             _chunks = [];
 
-            // Get the user-media stream (mic only for audio, mic+cam for video)
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 throw new Error('Recording not supported in this browser.');
             }
@@ -780,26 +677,23 @@ function createMediaRecorder() {
                 }
             }
 
-            // Show video preview if applicable
             if (_mode === 'video' && videoEl) {
                 videoEl.srcObject = _stream;
                 try { await videoEl.play(); } catch {}
             }
 
-            // Build MediaRecorder
             const mimeType = _pickMimeType(_mode);
             const opts = mimeType ? { mimeType } : {};
             try {
                 _recorder = new MediaRecorder(_stream, opts);
             } catch (err) {
-                _recorder = new MediaRecorder(_stream); // fallback to default
+                _recorder = new MediaRecorder(_stream);
             }
 
             _recorder.ondataavailable = (e) => {
                 if (e.data && e.data.size > 0) _chunks.push(e.data);
             };
 
-            // Set up Web Audio analyser for the live waveform
             if (_waveCallback) {
                 const Ctx = window.AudioContext || window.webkitAudioContext;
                 if (Ctx) {
@@ -811,18 +705,16 @@ function createMediaRecorder() {
                     _analyser = _audioCtx.createAnalyser();
                     _analyser.fftSize = 256;
                     source.connect(_analyser);
-                    // analyser is NOT connected to destination — no playback echo
                 }
             }
 
-            _recorder.start(250);  // emit chunks every 250ms
+            _recorder.start(250);
             _startTime = Date.now();
             _pausedTime = 0;
             _state = 'recording';
             _startWaveLoop();
         },
 
-        /* Pause without releasing the stream — resume() picks up where stop'd. */
         pause() {
             if (_state !== 'recording' || !_recorder) return;
             try {
@@ -830,9 +722,7 @@ function createMediaRecorder() {
                 _pauseStart = Date.now();
                 _state = 'paused';
                 if (_waveRafId) cancelAnimationFrame(_waveRafId);
-            } catch (e) {
-                /* Some browsers may not support pause() — fall through */
-            }
+            } catch (e) {}
         },
 
         resume() {
@@ -842,12 +732,9 @@ function createMediaRecorder() {
                 _pausedTime += Date.now() - _pauseStart;
                 _state = 'recording';
                 _startWaveLoop();
-            } catch (e) {
-                /* fall through */
-            }
+            } catch (e) {}
         },
 
-        /* Stop and return a Promise resolving to { blob, mimeType, durationMs }. */
         stop() {
             return new Promise((resolve, reject) => {
                 if (_state !== 'recording' && _state !== 'paused') {
@@ -875,7 +762,6 @@ function createMediaRecorder() {
             });
         },
 
-        /* Cancel without saving. Releases everything. */
         cancel() {
             try { if (_recorder && _recorder.state !== 'inactive') _recorder.stop(); } catch {}
             this._cleanup();
@@ -911,8 +797,6 @@ function createMediaRecorder() {
 
 /* ─────────────────────────────────────────────────────────────
    TRANSCRIBER FACTORY — Web Speech API wrapper
-   Live speech-to-text. Sends audio to Apple/Google for processing,
-   returns text. Doesn't work in Firefox at all (no Web Speech API).
    ──────────────────────────────────────────────────────────── */
 
 function createTranscriber() {
@@ -954,12 +838,10 @@ function createTranscriber() {
             };
 
             _rec.onerror = (e) => {
-                /* Common: 'no-speech', 'aborted', 'network' — non-fatal, just continue */
                 console.warn('SpeechRecognition error:', e.error);
             };
 
             _rec.onend = () => {
-                /* Some browsers stop after silence; restart if we're still recording */
                 if (_rec) {
                     try { _rec.start(); } catch {}
                 }
@@ -967,14 +849,12 @@ function createTranscriber() {
 
             try {
                 _rec.start();
-            } catch (e) {
-                // Already started? That's fine.
-            }
+            } catch (e) {}
         },
         stop() {
             const result = (_final + _interim).trim();
             if (_rec) {
-                _rec.onend = null;  // prevent auto-restart
+                _rec.onend = null;
                 try { _rec.stop(); } catch {}
                 _rec = null;
             }
@@ -989,13 +869,11 @@ function createTranscriber() {
 
 
 /* ─────────────────────────────────────────────────────────────
-   SEARCH INDEX FACTORY — simple substring matcher across
-   recording title + person name + category name + transcript.
+   SEARCH INDEX FACTORY
    ──────────────────────────────────────────────────────────── */
 
 function createSearchIndex() {
     return {
-        /* Filter recordings by query string + optional category id. */
         search(recordings, people, categories, query, categoryFilter) {
             const q = (query || '').trim().toLowerCase();
             const cat = categoryFilter && categoryFilter !== 'all' ? categoryFilter : null;
@@ -1054,21 +932,18 @@ function formatBytes(bytes) {
     return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/* Get the first letter of a name for the avatar circle. */
 function getInitial(name) {
     return (name || '?').trim().charAt(0).toUpperCase() || '?';
 }
 
-/* Compute black or white text based on background brightness. */
 function isLightOnColor(hex) {
     const c = (hex || '#000').replace('#', '');
     if (c.length < 6) return true;
     const r = parseInt(c.slice(0, 2), 16);
     const g = parseInt(c.slice(2, 4), 16);
     const b = parseInt(c.slice(4, 6), 16);
-    // Standard luminance formula
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum < 0.55;  // true → use light text
+    return lum < 0.55;
 }
 
 
@@ -1101,7 +976,6 @@ function init() {
     const transcriber = createTranscriber();
     const searchIndex = createSearchIndex();
 
-    /* Refs */
     const $ = (id) => document.getElementById(id);
 
     const peopleRow      = $('peopleRow');
@@ -1113,24 +987,19 @@ function init() {
 
     const fabBtn         = $('fabBtn');
 
-    /* Filter state */
     let _selectedCategoryFilter = 'all';
     let _selectedPersonFilter   = null;
     let _searchQuery            = '';
 
-    /* Recording-flow state (held briefly while user sets up + records) */
     let _recPersonId   = null;
     let _recCategoryId = 'recipe';
     let _recMode       = 'audio';
     let _recTranscribeOn = true;
     let _recTimerHandle = null;
     let _recWaveBars   = null;
-    let _recPhotoBlob  = null;   // captured/uploaded photo, saved with recording
-    let _cameraStream  = null;   // active camera stream (so we can stop it on close)
+    let _recPhotoBlob  = null;
+    let _cameraStream  = null;
 
-    /* ===== Render functions ===== */
-
-    /* Build a single person cell. */
     function buildPersonCell(person, isSelected) {
         const cell = document.createElement('div');
         cell.className = 'person-cell' + (isSelected ? ' is-selected' : '');
@@ -1144,7 +1013,6 @@ function init() {
         avatar.textContent = getInitial(person.name);
         cell.appendChild(avatar);
 
-        // Edit pencil button — small, sits in the corner of the avatar
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'person-edit-btn';
@@ -1154,13 +1022,12 @@ function init() {
 
         const nameEl = document.createElement('div');
         nameEl.className = 'person-name';
-        nameEl.textContent = person.name;  // textContent — XSS-safe
+        nameEl.textContent = person.name;
         cell.appendChild(nameEl);
 
         return cell;
     }
 
-    /* Build the "+ Add" person cell. */
     function buildAddPersonCell() {
         const cell = document.createElement('div');
         cell.className = 'person-cell person-add';
@@ -1179,7 +1046,6 @@ function init() {
         return cell;
     }
 
-    /* Render the people row on the home screen. */
     function renderPeople(people) {
         peopleRow.innerHTML = '';
         people.forEach(p => {
@@ -1188,15 +1054,12 @@ function init() {
         peopleRow.appendChild(buildAddPersonCell());
     }
 
-    /* Build a single recording item card (LIST view). */
     function buildRecordingItem(rec, person, category) {
         const item = document.createElement('article');
         item.className = 'recording-item';
         item.dataset.recId = rec.id;
-        // If the recording has a photo, add a class so CSS can show a thumbnail.
         if (rec.photoBlobId) item.classList.add('has-photo');
 
-        // Avatar circle with the person's color and initial
         const avatar = document.createElement('div');
         avatar.className = 'recording-avatar';
         if (person) {
@@ -1209,8 +1072,6 @@ function init() {
         }
         item.appendChild(avatar);
 
-        // Photo thumbnail (only if recording has a photo) — between avatar and middle.
-        // Lazy-loaded from IndexedDB so the home page doesn't block on photo decoding.
         if (rec.photoBlobId) {
             const thumb = document.createElement('div');
             thumb.className = 'recording-thumb';
@@ -1219,7 +1080,6 @@ function init() {
             thumbImg.loading = 'lazy';
             thumb.appendChild(thumbImg);
             item.appendChild(thumb);
-            // Load the photo asynchronously — don't block the UI
             archive.getBlob(rec.photoBlobId).then(record => {
                 if (record && record.blob) {
                     thumbImg.src = URL.createObjectURL(record.blob);
@@ -1227,7 +1087,6 @@ function init() {
             }).catch(err => console.warn('Photo load failed:', err));
         }
 
-        // Center column: title + meta
         const middle = document.createElement('div');
 
         if (category) {
@@ -1257,7 +1116,6 @@ function init() {
 
         item.appendChild(middle);
 
-        // Right arrow
         const arrow = document.createElement('div');
         arrow.className = 'recording-arrow';
         arrow.textContent = '▸';
@@ -1267,19 +1125,14 @@ function init() {
         return item;
     }
 
-    /* View mode for the recordings list — 'list' (default) or 'grid'.
-       Persisted in localStorage so user preference sticks across sessions. */
     let _viewMode = window.localStorage.getItem('storypot-dark.viewMode.v1') || 'list';
 
-    /* Build a single grid-view tile. Photo-first layout. If no photo,
-       falls back to a colored tile with the title. */
     function buildRecordingTile(rec, person, category) {
         const tile = document.createElement('article');
         tile.className = 'recording-tile';
         tile.dataset.recId = rec.id;
         if (rec.photoBlobId) tile.classList.add('has-photo');
 
-        // Photo (if any) — fills the tile background
         if (rec.photoBlobId) {
             const photoWrap = document.createElement('div');
             photoWrap.className = 'recording-tile-photo';
@@ -1294,7 +1147,6 @@ function init() {
                 }
             }).catch(err => console.warn('Photo load failed:', err));
         } else {
-            // No photo — colored placeholder using category color (soft)
             const placeholder = document.createElement('div');
             placeholder.className = 'recording-tile-placeholder';
             if (category) placeholder.style.background = category.color;
@@ -1302,7 +1154,6 @@ function init() {
             tile.appendChild(placeholder);
         }
 
-        // Caption with title + person
         const caption = document.createElement('div');
         caption.className = 'recording-tile-caption';
         const title = document.createElement('h3');
@@ -1320,7 +1171,6 @@ function init() {
         return tile;
     }
 
-    /* Render the recordings list — applying current search/filter + view mode. */
     function renderRecordings(state) {
         const filtered = searchIndex.search(
             state.recordings,
@@ -1330,13 +1180,11 @@ function init() {
             _selectedCategoryFilter
         );
 
-        // Apply person filter
         const finalList = _selectedPersonFilter
             ? filtered.filter(r => r.personId === _selectedPersonFilter)
             : filtered;
 
         recordingsList.innerHTML = '';
-        // Apply view-mode class to the container so CSS picks the right layout
         recordingsList.classList.toggle('view-grid', _viewMode === 'grid');
         recordingsList.classList.toggle('view-list', _viewMode !== 'grid');
 
@@ -1353,18 +1201,14 @@ function init() {
         emptyState.hidden = state.recordings.length > 0;
     }
 
-    /* Render the category filter row (default + custom categories). */
     function renderCategoryFilters(categories) {
         const filterRow = document.querySelector('.filter-section .filter-row');
         if (!filterRow) return;
 
-        // Remove ALL category buttons — we'll rebuild from current state
         Array.from(filterRow.querySelectorAll('.filter-btn[data-cat]')).forEach(btn => {
             if (btn.dataset.cat !== 'all') btn.remove();
         });
 
-        // Add every category in current order (defaults first, customs after)
-        // before the "+ NEW" link
         const newBtn = $('addCategoryBtn');
         categories.forEach(c => {
             const btn = document.createElement('button');
@@ -1381,14 +1225,12 @@ function init() {
         });
     }
 
-    /* Master render — called whenever state changes */
     function render(state) {
         renderPeople(state.people);
         renderCategoryFilters(state.categories);
         renderRecordings(state);
     }
 
-    /* Storage meter update */
     async function updateStorageMeter() {
         const { usage, quota } = await archive.getStorageEstimate();
         const section = $('storageSection');
@@ -1401,10 +1243,18 @@ function init() {
         }
     }
 
-    /* Subscribe to store changes */
+    /* Subscribe to store changes + push metadata index to Google Drive */
+    let _didInitialStoreEmit = false;
     store.onChange(state => {
         render(state);
         updateStorageMeter();
+        if (!_didInitialStoreEmit) {
+            _didInitialStoreEmit = true;
+            return;
+        }
+        if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn()) {
+            window.FamilyManualDrive.schedulePushIndex();
+        }
     });
 
     /* ===== Search + filter handlers ===== */
@@ -1431,8 +1281,6 @@ function init() {
         });
     });
 
-    /* View toggle: list / grid. Updates state, persists to localStorage,
-       toggles aria-pressed, then re-renders the recordings. */
     function _setViewMode(mode) {
         _viewMode = (mode === 'grid') ? 'grid' : 'list';
         try { window.localStorage.setItem('storypot-dark.viewMode.v1', _viewMode); } catch {}
@@ -1456,10 +1304,8 @@ function init() {
     if ($('viewListBtn')) $('viewListBtn').addEventListener('click', () => _setViewMode('list'));
     if ($('viewGridBtn')) $('viewGridBtn').addEventListener('click', () => _setViewMode('grid'));
 
-    // Initialize view mode buttons to reflect persisted preference
     _setViewMode(_viewMode);
 
-    /* Category filter clicks (event delegation) */
     document.querySelector('.filter-section').addEventListener('click', (e) => {
         const btn = e.target.closest('.filter-btn[data-cat]');
         if (!btn) return;
@@ -1474,7 +1320,6 @@ function init() {
         });
     });
 
-    /* People row clicks — toggle person filter or open add */
     peopleRow.addEventListener('click', (e) => {
         const addCell = e.target.closest('[data-action="add-person"]');
         if (addCell) {
@@ -1492,7 +1337,6 @@ function init() {
         });
     });
 
-    /* Recording item click → open detail modal */
     recordingsList.addEventListener('click', (e) => {
         const item = e.target.closest('.recording-item[data-rec-id], .recording-tile[data-rec-id]');
         if (!item) return;
@@ -1505,10 +1349,8 @@ function init() {
     const swatchRow   = $('swatchRow');
     const personNameHint = $('personNameHint');
 
-    /* Track who/what was duplicate-detected so the "USE EXISTING" button works */
-    let _duplicateContext = null; // { type: 'person' | 'category', existing: {...} }
+    let _duplicateContext = null;
 
-    /* Case-insensitive duplicate check. Returns the matching item, or null. */
     function findDuplicate(name, items) {
         const needle = String(name || '').trim().toLowerCase();
         if (!needle) return null;
@@ -1519,7 +1361,6 @@ function init() {
         personForm.reset();
         personNameHint.hidden = true;
         $('personName').focus();
-        // Reset color selection
         Array.from(swatchRow.querySelectorAll('.swatch')).forEach((s, i) => {
             s.classList.toggle('is-active', i === 0);
         });
@@ -1537,7 +1378,6 @@ function init() {
         sw.classList.add('is-active');
     });
 
-    /* Live duplicate hint as user types the person name */
     $('personName').addEventListener('input', (e) => {
         const dup = findDuplicate(e.target.value, store.getPeople());
         personNameHint.hidden = !dup;
@@ -1553,7 +1393,6 @@ function init() {
             $('personName').focus();
             return;
         }
-        // Duplicate check — case-insensitive match against existing people
         const existing = findDuplicate(name, store.getPeople());
         if (existing) {
             _duplicateContext = { type: 'person', existing };
@@ -1599,7 +1438,6 @@ function init() {
         sw.classList.add('is-active');
     });
 
-    /* Live duplicate hint as user types the category name */
     $('categoryName').addEventListener('input', (e) => {
         const dup = findDuplicate(e.target.value, store.getCategories());
         categoryNameHint.hidden = !dup;
@@ -1611,7 +1449,6 @@ function init() {
         const colorBtn = catSwatchRow.querySelector('.swatch.is-active');
         const color = colorBtn ? colorBtn.dataset.color : '#7A1FBF';
         if (!name) return;
-        // Duplicate check — case-insensitive match against existing categories
         const existing = findDuplicate(name, store.getCategories());
         if (existing) {
             _duplicateContext = { type: 'category', existing };
@@ -1623,12 +1460,9 @@ function init() {
         showToast('Category added.');
     });
 
-    /* "+ ADD" person button in section header */
     $('addPersonBtn').addEventListener('click', openPersonModal);
 
-    /* ===== Duplicate prevention modal =====
-       Shown when user tries to add a person/category that already exists.
-       Two outcomes: use the existing one, or cancel back to the form. */
+    /* ===== Duplicate prevention modal ===== */
     const duplicateModal = $('duplicateModal');
     const duplicateModalMessage = $('duplicateModalMessage');
     const duplicateModalSub = $('duplicateModalSub');
@@ -1653,9 +1487,7 @@ function init() {
         const { type, existing } = _duplicateContext;
 
         if (type === 'category') {
-            // Use the existing category as the active filter on the home screen
             _selectedCategoryFilter = existing.id;
-            // Refresh filter UI so the existing pill becomes active
             document.querySelectorAll('.filter-section .filter-btn').forEach(b => {
                 b.classList.toggle('is-active', b.dataset.cat === existing.id);
             });
@@ -1664,22 +1496,17 @@ function init() {
                 categories: store.getCategories(),
                 recordings: store.getRecordings()
             });
-            // Close both modals
             closeDuplicateModal();
             closeCategoryModal();
             showToast(`USING EXISTING "${existing.name}"`);
         } else if (type === 'person') {
-            // If we're in the recording flow, select this person there.
-            // Otherwise just close the add-person modal.
             const inRecordingFlow = !recModal.hidden && !recSetup.hidden;
             if (inRecordingFlow) {
                 _recPersonId = existing.id;
-                // Update the recording-flow people row selection state
                 recPeopleRow.querySelectorAll('.person-cell').forEach(c => {
                     c.classList.toggle('is-selected', c.dataset.personId === existing.id);
                 });
             } else {
-                // Highlight on the home screen
                 _selectedPersonFilter = existing.id;
                 render({
                     people: store.getPeople(),
@@ -1693,7 +1520,6 @@ function init() {
         }
     });
 
-    /* Click backdrop to cancel */
     duplicateModal.addEventListener('click', (e) => {
         if (e.target === duplicateModal) closeDuplicateModal();
     });
@@ -1703,35 +1529,18 @@ function init() {
         openRecordingSetup();
     });
 
-    /* ===== FAB tooltip — auto-show on first visit ===========================
-       New users see only a dot on the FAB and don't know it's the record
-       button. On the first visit per session, briefly show the "Record"
-       tooltip (no interaction needed). After they've seen it once, the
-       tooltip stays available via hover/focus/tap but doesn't auto-show
-       again. Uses sessionStorage so it can re-introduce on future sessions
-       if the user comes back later.
-       ===================================================================== */
     try {
         if (!sessionStorage.getItem('sp_fab_tooltip_seen')) {
-            // Wait a moment so the user's eye lands on the page first
             setTimeout(() => {
                 fabBtn.classList.add('fab-show-tooltip');
-                // Fade it back out after 3.5 seconds
                 setTimeout(() => {
                     fabBtn.classList.remove('fab-show-tooltip');
                 }, 3500);
             }, 900);
             sessionStorage.setItem('sp_fab_tooltip_seen', '1');
         }
-    } catch (e) {
-        // sessionStorage can throw in privacy modes; harmless if it does.
-    }
+    } catch (e) {}
 
-    /* ===== Touch support for FAB tooltip ====================================
-       On some mobile browsers, :hover doesn't fire reliably on tap. Show
-       the tooltip briefly on touchstart so touch users still see the
-       label before the tap registers as a click.
-       ===================================================================== */
     fabBtn.addEventListener('touchstart', () => {
         fabBtn.classList.add('fab-show-tooltip');
         setTimeout(() => {
@@ -1755,7 +1564,6 @@ function init() {
     const transcribeToggle = $('transcribeToggle');
 
     function openRecordingSetup() {
-        // Reset
         _recPersonId = null;
         _recCategoryId = 'recipe';
         _recMode = 'audio';
@@ -1763,7 +1571,6 @@ function init() {
         _recPhotoBlob = null;
         recTitle.value = '';
 
-        // Hide photo preview and clear any image src from a previous session
         const photoPreview = $('recPhotoPreview');
         const photoPreviewImg = $('recPhotoPreviewImg');
         if (photoPreview) photoPreview.hidden = true;
@@ -1771,14 +1578,11 @@ function init() {
         const photoFile = $('recPhotoFile');
         if (photoFile) photoFile.value = '';
 
-        // Populate the language dropdown each time setup opens.
-        // Default to the user's browser language if it's in our list, else en-US.
         const langSelect = $('recLanguage');
         if (langSelect) {
             langSelect.innerHTML = '';
             const browserLang = (navigator.language || 'en-US').toLowerCase();
             let defaultCode = 'en-US';
-            // Build optgroups + options; pick best match for default
             LANGUAGE_GROUPS.forEach(group => {
                 const og = document.createElement('optgroup');
                 og.label = group.group;
@@ -1787,7 +1591,6 @@ function init() {
                     opt.value = lang.code;
                     opt.textContent = lang.label;
                     og.appendChild(opt);
-                    // Match user's browser language if possible
                     if (lang.code.toLowerCase() === browserLang) defaultCode = lang.code;
                     else if (defaultCode === 'en-US' && lang.code.toLowerCase().startsWith(browserLang.split('-')[0] + '-')) {
                         defaultCode = lang.code;
@@ -1798,11 +1601,9 @@ function init() {
             langSelect.value = defaultCode;
         }
 
-        // Hide active, show setup
         recSetup.hidden = false;
         recActive.hidden = true;
 
-        // Render people picker (small)
         recPeopleRow.innerHTML = '';
         const people = store.getPeople();
         if (people.length === 0) {
@@ -1822,7 +1623,6 @@ function init() {
             });
         }
 
-        // Render category picker
         recCategoryRow.innerHTML = '';
         store.getCategories().forEach(cat => {
             const btn = document.createElement('button');
@@ -1848,11 +1648,9 @@ function init() {
             recCategoryRow.appendChild(btn);
         });
 
-        // Mode buttons reset
         document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('is-active'));
         document.querySelector('.mode-btn[data-mode="audio"]').classList.add('is-active');
 
-        // Transcribe toggle
         if (!transcriber.isSupported()) {
             transcribeToggle.classList.remove('is-active');
             transcribeToggle.setAttribute('aria-pressed', 'false');
@@ -1879,7 +1677,6 @@ function init() {
         recTranscript.textContent = '';
     }
 
-    /* Mode picker clicks */
     document.querySelectorAll('.mode-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             _recMode = btn.dataset.mode;
@@ -1888,7 +1685,6 @@ function init() {
         });
     });
 
-    /* Transcribe toggle */
     transcribeToggle.addEventListener('click', () => {
         if (transcribeToggle.disabled) return;
         const isOn = transcribeToggle.classList.toggle('is-active');
@@ -1899,20 +1695,12 @@ function init() {
     $('recSetupCloseBtn').addEventListener('click', closeRecordingFlow);
     $('recSetupCancelBtn').addEventListener('click', closeRecordingFlow);
 
-    /* ===== Photo capture / upload =====
-       The user can attach an optional photo to a recording.
-       Two paths: take a fresh photo with the camera, or upload from library.
-       The photo blob is held in _recPhotoBlob until the recording is saved. */
-
-    /* Compress and store a photo as a JPEG blob (~100-300 KB).
-       Resizes to max 1200px on longest edge so storage stays reasonable. */
     async function _processPhotoFile(file) {
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (e) => {
                 const img = new Image();
                 img.onload = () => {
-                    // Resize to max 1200px on longest edge
                     const MAX = 1200;
                     let w = img.width, h = img.height;
                     if (w > MAX || h > MAX) {
@@ -1937,7 +1725,6 @@ function init() {
         });
     }
 
-    /* Show the photo preview after a photo is captured or uploaded */
     function _showPhotoPreview(blob) {
         _recPhotoBlob = blob;
         const preview = $('recPhotoPreview');
@@ -1947,7 +1734,6 @@ function init() {
         preview.hidden = false;
     }
 
-    /* Remove pending photo */
     $('recPhotoClearBtn').addEventListener('click', () => {
         _recPhotoBlob = null;
         const img = $('recPhotoPreviewImg');
@@ -1957,7 +1743,6 @@ function init() {
         $('recPhotoFile').value = '';
     });
 
-    /* Upload photo from library */
     $('recPhotoUploadBtn').addEventListener('click', () => {
         $('recPhotoFile').click();
     });
@@ -1974,7 +1759,6 @@ function init() {
         }
     });
 
-    /* Take photo with camera — opens camera modal */
     $('recPhotoTakeBtn').addEventListener('click', async () => {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             showToast('Camera not supported here.');
@@ -2001,24 +1785,11 @@ function init() {
         }
     });
 
-    /* Snap photo from camera stream */
-    /* Snap photo from camera stream.
-
-       This uses canvas.toDataURL → Blob conversion as the primary path,
-       not canvas.toBlob. Reasoning:
-       - toDataURL is synchronous and supported in every browser back to IE 9
-       - toBlob is async and silently fails on some Safari versions when
-         capturing from a getUserMedia stream
-       - dataURL → Blob via atob+Uint8Array is reliable cross-browser
-
-       Memory cost is slightly higher for dataURL (~30% larger than blob),
-       but image is downsized to 1200px max so worst case is ~500KB string. */
     $('cameraSnapBtn').addEventListener('click', () => {
         console.log('[storypot] Snap button clicked');
         const video = $('cameraVideo');
         const canvas = $('cameraCanvas');
 
-        // Wait for video to have actual dimensions
         if (!video.videoWidth || !video.videoHeight) {
             console.warn('[storypot] Snap: video not ready', {
                 videoWidth: video.videoWidth,
@@ -2028,9 +1799,7 @@ function init() {
             showToast('Camera not ready yet. Try again.');
             return;
         }
-        console.log('[storypot] Snap: source video', video.videoWidth, 'x', video.videoHeight);
 
-        // Resize to max 1200px on longest edge
         const MAX = 1200;
         let w = video.videoWidth, h = video.videoHeight;
         if (w > MAX || h > MAX) {
@@ -2040,22 +1809,18 @@ function init() {
         canvas.width = w;
         canvas.height = h;
 
-        // Draw current video frame to canvas
         const ctx = canvas.getContext('2d');
         try {
             ctx.drawImage(video, 0, 0, w, h);
-            console.log('[storypot] Snap: drew', w, 'x', h, 'to canvas');
         } catch (err) {
             console.error('[storypot] Snap: drawImage failed', err);
             showToast('Could not capture photo.');
             return;
         }
 
-        // Convert canvas → dataURL → Blob (synchronous, reliable)
         let blob;
         try {
             const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-            console.log('[storypot] Snap: dataURL length', dataUrl.length);
             const commaIdx = dataUrl.indexOf(',');
             if (commaIdx < 0) throw new Error('Invalid dataURL format');
             const byteString = atob(dataUrl.substring(commaIdx + 1));
@@ -2065,7 +1830,6 @@ function init() {
                 ia[i] = byteString.charCodeAt(i);
             }
             blob = new Blob([ab], { type: 'image/jpeg' });
-            console.log('[storypot] Snap: blob created, size', blob.size);
         } catch (err) {
             console.error('[storypot] Snap: blob conversion failed', err);
             showToast('Could not save photo.');
@@ -2078,10 +1842,7 @@ function init() {
             return;
         }
 
-        // Show preview, close modal, confirm to user
         _showPhotoPreview(blob);
-        console.log('[storypot] Snap: preview shown, _recPhotoBlob size',
-            _recPhotoBlob ? _recPhotoBlob.size : 'null');
         _closeCameraModal();
         showToast('Photo captured.');
     });
@@ -2098,31 +1859,23 @@ function init() {
     $('cameraCloseBtn').addEventListener('click', _closeCameraModal);
     $('cameraCancelBtn').addEventListener('click', _closeCameraModal);
 
-    /* Start recording */
     $('recSetupGoBtn').addEventListener('click', async () => {
-        console.log('[storypot] Start clicked');
         if (!_recPersonId) {
-            console.log('[storypot] No person selected, blocking');
             showToast('Pick someone first.');
             return;
         }
         if (!recTitle.value.trim()) {
-            console.log('[storypot] No title, blocking');
             showToast('Give it a title.');
             recTitle.focus();
             return;
         }
-        console.log('[storypot] Validation passed, person:', _recPersonId, 'title:', recTitle.value);
 
-        // Mark transcribe disclosure as seen automatically — we don't block
-        // the recording flow with a disclosure modal in Folder 2.
         if (_recTranscribeOn && !store.getMeta().hasSeenTranscribeNote) {
             store.setMeta({ hasSeenTranscribeNote: true });
         }
 
         try {
             await beginActiveRecording();
-            console.log('[storypot] beginActiveRecording completed');
         } catch (err) {
             console.error('[storypot] beginActiveRecording failed:', err);
             showToast('Could not start recording: ' + (err.message || 'unknown error'), 4000);
@@ -2130,23 +1883,15 @@ function init() {
     });
 
     async function beginActiveRecording() {
-        // Switch to active phase UI
         recSetup.hidden = true;
         recActive.hidden = false;
 
         const person = store.getPersonById(_recPersonId);
-        const category = store.getCategoryById(_recCategoryId);
         $('recActivePerson').textContent = person ? person.name : '?';
         $('recActiveTitle').textContent = recTitle.value.trim();
 
-        // Show video preview if applicable
-        if (_recMode === 'video') {
-            recVideoWrap.hidden = false;
-        } else {
-            recVideoWrap.hidden = true;
-        }
+        recVideoWrap.hidden = _recMode !== 'video';
 
-        // Set up the live waveform bars
         recWave.innerHTML = '';
         _recWaveBars = [];
         for (let i = 0; i < 28; i++) {
@@ -2157,7 +1902,6 @@ function init() {
             _recWaveBars.push(bar);
         }
 
-        // Live transcription preview
         if (_recTranscribeOn && transcriber.isSupported()) {
             recTranscriptWrap.hidden = false;
             recTranscript.textContent = '';
@@ -2165,13 +1909,11 @@ function init() {
             recTranscriptWrap.hidden = true;
         }
 
-        // Start recording
         try {
             await recorder.start({
                 mode: _recMode,
                 videoEl: _recMode === 'video' ? recVideo : null,
                 onWave: (amplitude) => {
-                    // Move bars based on amplitude — simulate scrolling waveform
                     for (let i = _recWaveBars.length - 1; i > 0; i--) {
                         _recWaveBars[i].style.height = _recWaveBars[i - 1].style.height;
                     }
@@ -2180,7 +1922,6 @@ function init() {
                 }
             });
 
-            // Start transcription if requested
             if (_recTranscribeOn && transcriber.isSupported()) {
                 try {
                     const langSelectEl = $('recLanguage');
@@ -2194,11 +1935,9 @@ function init() {
                 }
             }
 
-            // Timer
             _recTimerHandle = setInterval(() => {
                 recTimer.textContent = formatTime(recorder.getElapsedMs());
             }, 250);
-
         } catch (err) {
             console.error('Recording start failed:', err);
             let msg = 'COULD NOT START RECORDING';
@@ -2212,7 +1951,7 @@ function init() {
         }
     }
 
-    /* Stop & save */
+    /* Stop & save + upload media blobs to Google Drive */
     $('recStopBtn').addEventListener('click', async () => {
         if (recorder.getState() === 'idle') return;
         try {
@@ -2223,26 +1962,18 @@ function init() {
                 _recTimerHandle = null;
             }
 
-            // Save blob to IndexedDB
             const blobId = await archive.saveBlob(blob, mimeType, durationMs);
 
-            // If user attached a photo, save it as a separate blob and
-            // store its id on the recording metadata so the card can show it.
             let photoBlobId = null;
             if (_recPhotoBlob) {
-                console.log('[storypot] Saving photo blob, size:', _recPhotoBlob.size);
                 try {
                     photoBlobId = await archive.saveBlob(_recPhotoBlob, 'image/jpeg', 0);
-                    console.log('[storypot] Photo saved with id:', photoBlobId);
                 } catch (photoErr) {
                     console.warn('[storypot] Photo save failed (continuing without photo):', photoErr);
                 }
-            } else {
-                console.log('[storypot] No photo attached to this recording');
             }
 
-            // Save metadata to localStorage via store
-            store.addRecording({
+            const savedRec = store.addRecording({
                 personId: _recPersonId,
                 categoryId: _recCategoryId,
                 title: recTitle.value.trim(),
@@ -2254,7 +1985,11 @@ function init() {
                 photoBlobId
             });
 
-            console.log('[storypot] Recording saved with photoBlobId:', photoBlobId);
+            if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn() && savedRec) {
+                window.FamilyManualDrive.uploadRecordingMedia(savedRec)
+                    .then(() => window.FamilyManualDrive.pushIndex())
+                    .catch(err => console.warn('[storypot] Drive media upload failed:', err));
+            }
 
             recModal.hidden = true;
             recVideo.srcObject = null;
@@ -2267,7 +2002,6 @@ function init() {
         }
     });
 
-    /* Pause/resume */
     $('recPauseBtn').addEventListener('click', () => {
         const state = recorder.getState();
         if (state === 'recording') {
@@ -2287,11 +2021,7 @@ function init() {
         }
     });
 
-    /* Transcribe disclosure modal */
     const transcribeDisclosureModal = $('transcribeDisclosureModal');
-    function showTranscribeDisclosure() {
-        transcribeDisclosureModal.hidden = false;
-    }
     $('transcribeDisclosureOkBtn').addEventListener('click', async () => {
         store.setMeta({ hasSeenTranscribeNote: true });
         transcribeDisclosureModal.hidden = true;
@@ -2305,7 +2035,7 @@ function init() {
         await beginActiveRecording();
     });
 
-    /* ===== Detail modal — single-page view ===== */
+    /* ===== Detail modal ===== */
     const detailModal = $('detailModal');
     let _currentDetailRecId = null;
     let _currentBlobUrl = null;
@@ -2318,7 +2048,6 @@ function init() {
         const person = store.getPersonById(rec.personId);
         const category = store.getCategoryById(rec.categoryId);
 
-        // Front side
         const pill = $('flipCatPill');
         pill.textContent = category ? category.name : 'RECORDING';
         if (category) {
@@ -2330,7 +2059,6 @@ function init() {
         $('flipDuration').textContent = formatDuration(rec.durationMs);
         $('flipMode').textContent = rec.mode === 'video' ? 'audio + video' : 'audio';
 
-        // Photo (if any) — load and show in the detail modal
         const detailPhoto = $('detailPhoto');
         if (detailPhoto) {
             if (rec.photoBlobId) {
@@ -2352,7 +2080,6 @@ function init() {
             }
         }
 
-        // Load blob from archive and create object URL
         try {
             if (_currentBlobUrl) {
                 URL.revokeObjectURL(_currentBlobUrl);
@@ -2379,7 +2106,6 @@ function init() {
             console.warn('Failed to load blob:', err);
         }
 
-        // Back side — transcript
         const transcript = rec.transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
         $('flipTranscript').textContent = transcript;
 
@@ -2394,7 +2120,6 @@ function init() {
         }
         $('flipAudio').src = '';
         $('flipVideo').src = '';
-        // Clean up photo URL too
         const detailPhoto = $('detailPhoto');
         if (detailPhoto && detailPhoto.src) {
             URL.revokeObjectURL(detailPhoto.src);
@@ -2406,7 +2131,6 @@ function init() {
 
     $('detailCloseBtn').addEventListener('click', closeDetailModal);
 
-    /* Delete button */
     $('detailDeleteBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         if (!confirm('Delete this recording? Can\'t undo.')) return;
@@ -2414,7 +2138,6 @@ function init() {
         if (rec && rec.blobId) {
             try { await archive.deleteBlob(rec.blobId); } catch {}
         }
-        // Also delete the photo blob if the recording had one
         if (rec && rec.photoBlobId) {
             try { await archive.deleteBlob(rec.photoBlobId); } catch {}
         }
@@ -2423,7 +2146,6 @@ function init() {
         showToast('Removed.');
     });
 
-    /* Edit transcript */
     const editModal = $('editModal');
     const editTextarea = $('editTextarea');
 
@@ -2443,13 +2165,11 @@ function init() {
         if (!_currentDetailRecId) return;
         const transcript = editTextarea.value;
         store.updateRecording(_currentDetailRecId, { transcript });
-        // Update visible transcript
         $('flipTranscript').textContent = transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
         editModal.hidden = true;
         showToast('Transcript saved.');
     });
 
-    /* Modal backdrop click-to-close */
     [personModal, categoryModal, detailModal, editModal, transcribeDisclosureModal].forEach(m => {
         if (!m) return;
         m.addEventListener('click', (e) => {
@@ -2458,7 +2178,6 @@ function init() {
         });
     });
 
-    /* Keyboard — Escape closes any open modal */
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         [personModal, categoryModal, editModal, transcribeDisclosureModal, duplicateModal].forEach(m => {
@@ -2466,20 +2185,14 @@ function init() {
         });
         if (detailModal && !detailModal.hidden) closeDetailModal();
         if (recModal && !recModal.hidden) {
-            // Only close if in setup phase
             if (!recSetup.hidden) closeRecordingFlow();
         }
     });
 
     /* ══════════════════════════════════════════════════════════════════
-       FEATURE BLOCK — added in v2: edit photo, download recording,
-       native share, share as card, edit person.
-       Each feature operates on the recording currently open in the
-       detail modal (tracked via _currentDetailRecId), except edit-person
-       which operates on the avatar the user tapped the pencil on.
+       FEATURE BLOCK — v2: edit photo, download, share, card, edit person
        ══════════════════════════════════════════════════════════════════ */
 
-    /* ─── Helper: turn a blob into a download-named file ─── */
     function _safeFilename(s) {
         return String(s || 'recording')
             .replace(/[^a-z0-9\-_]+/gi, '_')
@@ -2489,7 +2202,6 @@ function init() {
     }
 
     function _filenameForRec(rec, blobMimeType) {
-        // Pick an extension from the MIME type, fallback to webm
         let ext = 'webm';
         if (blobMimeType) {
             if (blobMimeType.includes('mp4'))   ext = 'mp4';
@@ -2502,7 +2214,6 @@ function init() {
         return `storypot-${titlePart}.${ext}`;
     }
 
-    /* ─── Download recording ─── */
     $('detailDownloadBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
@@ -2521,7 +2232,6 @@ function init() {
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            // Revoke shortly after to let the download start
             setTimeout(() => URL.revokeObjectURL(url), 4000);
             showToast('Downloading recording.');
         } catch (err) {
@@ -2530,40 +2240,18 @@ function init() {
         }
     });
 
-    /* ─── Build a composite share image (cover photo + transcript baked in) ───
-       Why this exists:
-       When the Share button used to attach the raw audio/video file plus a
-       "from {Person}" text, iOS AirDrop would keep the file but DROP the text.
-       That made AirDropped recordings arrive with no story attached — just the
-       media and no context.
-
-       The fix: render the title, attribution, and full transcript directly INTO
-       an image (using a hidden <canvas>), then share that image. AirDrop sends
-       one image, the recipient sees the whole story, no text-stripping problem.
-
-       This function returns a File (image/png) ready to be passed to
-       navigator.share(). It returns null if anything fails — the caller is
-       expected to fall back to the original raw-file share in that case.
-
-       Mode-aware: builds dark image in Family mode, light image in Team mode,
-       so the shared card matches whichever archive the sender is using. */
     async function _buildShareImage(rec, person, category, photoDataUrl) {
         try {
-            // Detect active mode so the baked image uses matching colors.
             const isTeam = document.body.classList.contains('mode-team');
             const palette = isTeam
                 ? { bg: '#F4F6FA', surface: '#FFFFFF', ink: '#1A1A1A', inkSoft: '#5A5A5A', muted: '#8A8A8A', divider: '#E1E5EC' }
                 : { bg: '#0A0A0A', surface: '#161616', ink: '#F5F5F5', inkSoft: '#A8A8A8', muted: '#6B6B6B', divider: '#2A2A2A' };
 
-            // Card geometry — fixed width for predictable layout, height grows
-            // with transcript length up to a sensible max.
-            const W = 1080;             // pixel width of the canvas (good for retina)
-            const PAD = 64;              // outer padding
-            const PHOTO_H = photoDataUrl ? 720 : 0;  // square-ish cover photo on top
-            const MAX_H = 2400;          // cap so really long transcripts don't blow up canvas
+            const W = 1080;
+            const PAD = 64;
+            const PHOTO_H = photoDataUrl ? 720 : 0;
+            const MAX_H = 2400;
 
-            // Pre-load the photo (if any) so we can draw it.
-            // We use a Promise wrapper because Image.onload is callback-based.
             let img = null;
             if (photoDataUrl) {
                 img = await new Promise((resolve, reject) => {
@@ -2574,7 +2262,6 @@ function init() {
                 });
             }
 
-            // Title and attribution strings.
             const title = rec.title || '(untitled)';
             const personName = person ? person.name : '';
             const dateStr = new Date(rec.createdAt || Date.now()).toLocaleDateString(undefined, {
@@ -2587,15 +2274,11 @@ function init() {
             const categoryColor = category ? (category.color || '#7C8FFF') : '#7C8FFF';
             const transcript = (rec.transcript || '').trim();
 
-            // First pass: measure how tall the canvas needs to be.
-            // We need to know the wrapped transcript line count before we can
-            // pick the final canvas height. Use an offscreen context for this.
             const measure = document.createElement('canvas').getContext('2d');
             const titleFontSize = 64;
             const transcriptFontSize = 32;
             const lineHeight = transcriptFontSize * 1.5;
 
-            // Word-wrap helper. Returns an array of lines that fit within maxW.
             function wrapText(ctx, text, maxW) {
                 const words = text.split(/\s+/);
                 const lines = [];
@@ -2614,20 +2297,15 @@ function init() {
             }
 
             const contentW = W - PAD * 2;
-
-            // Measure title (Fraunces serif — fallback to Georgia if not loaded).
             measure.font = `600 ${titleFontSize}px Fraunces, Georgia, serif`;
             const titleLines = wrapText(measure, title, contentW);
 
-            // Measure transcript (Inter — fallback to system sans).
             measure.font = `400 ${transcriptFontSize}px Inter, -apple-system, sans-serif`;
             let transcriptLines = transcript
                 ? wrapText(measure, transcript, contentW)
                 : [];
 
-            // Cap transcript at a max number of lines so the image stays sane.
-            // If we exceed the cap, truncate the last line with an ellipsis.
-            const headerSectionH = PHOTO_H + 220;   // photo + space for category/title/attribution
+            const headerSectionH = PHOTO_H + 220;
             const footerH = 120;
             const availableTranscriptH = MAX_H - headerSectionH - PAD * 2 - footerH;
             const maxTranscriptLines = Math.floor(availableTranscriptH / lineHeight);
@@ -2635,32 +2313,26 @@ function init() {
             let truncated = false;
             if (transcriptLines.length > maxTranscriptLines) {
                 transcriptLines = transcriptLines.slice(0, maxTranscriptLines);
-                // Add ellipsis to the last line to signal truncation.
                 const lastLine = transcriptLines[maxTranscriptLines - 1];
                 transcriptLines[maxTranscriptLines - 1] = lastLine.replace(/\s\S*$/, '') + '…';
                 truncated = true;
             }
 
-            // Final canvas height = header + transcript lines + footer.
             const transcriptH = transcriptLines.length * lineHeight;
             const H = Math.min(
                 MAX_H,
                 headerSectionH + (transcript ? transcriptH + PAD : 0) + footerH
             );
 
-            // Second pass: actually draw to the real canvas.
             const canvas = document.createElement('canvas');
             canvas.width = W;
             canvas.height = H;
             const ctx = canvas.getContext('2d');
 
-            // Background — solid fill matching the active mode's paper color.
             ctx.fillStyle = palette.bg;
             ctx.fillRect(0, 0, W, H);
 
-            // Photo (if any) — full width, cropped to fit the photo box.
             if (img) {
-                // Draw the photo cropped to "cover" the photo box (like CSS object-fit: cover).
                 const photoBoxH = PHOTO_H;
                 const scale = Math.max(W / img.width, photoBoxH / img.height);
                 const drawW = img.width * scale;
@@ -2669,7 +2341,6 @@ function init() {
                 const dy = (photoBoxH - drawH) / 2;
                 ctx.drawImage(img, dx, dy, drawW, drawH);
             } else {
-                // No photo — draw a subtle gradient placeholder so the top isn't empty.
                 const grad = ctx.createLinearGradient(0, 0, 0, 180);
                 grad.addColorStop(0, palette.surface);
                 grad.addColorStop(1, palette.bg);
@@ -2679,7 +2350,6 @@ function init() {
 
             let y = (img ? PHOTO_H : 0) + 56;
 
-            // Category badge (color chip + uppercase label).
             if (categoryName) {
                 ctx.font = `500 22px ui-monospace, Menlo, monospace`;
                 const labelW = ctx.measureText(categoryName).width;
@@ -2695,7 +2365,6 @@ function init() {
                 y += chipH + 28;
             }
 
-            // Title (Fraunces serif, large).
             ctx.fillStyle = palette.ink;
             ctx.font = `600 ${titleFontSize}px Fraunces, Georgia, serif`;
             ctx.textBaseline = 'top';
@@ -2705,15 +2374,12 @@ function init() {
             }
             y += 16;
 
-            // Attribution (smaller, ink-soft).
             ctx.fillStyle = palette.inkSoft;
             ctx.font = `400 italic 28px Fraunces, Georgia, serif`;
             ctx.fillText(attribution, PAD, y);
             y += 28 + PAD;
 
-            // Transcript (Inter, body weight).
             if (transcript) {
-                // Light divider above the transcript.
                 ctx.strokeStyle = palette.divider;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
@@ -2728,45 +2394,32 @@ function init() {
                     y += lineHeight;
                 }
                 if (truncated) {
-                    // Tell the recipient the transcript was clipped.
                     ctx.fillStyle = palette.muted;
                     ctx.font = `400 italic 22px Inter, -apple-system, sans-serif`;
                     ctx.fillText('(transcript truncated)', PAD, y + 8);
                 }
             }
 
-            // Footer — small Story Pot wordmark in the bottom corner.
             ctx.fillStyle = palette.muted;
             ctx.font = `500 22px ui-monospace, Menlo, monospace`;
             ctx.textBaseline = 'bottom';
             ctx.fillText('STORY POT', PAD, H - PAD);
 
-            // Convert canvas to PNG blob → wrap as File for navigator.share.
             const blob = await new Promise((resolve, reject) => {
                 canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/png');
             });
 
-            // Filename: "Story Pot — {title}.png", safe for filesystems.
             const safeTitle = title.replace(/[^a-z0-9\-_ ]/gi, '').trim() || 'recording';
             return new File([blob], `Story Pot — ${safeTitle}.png`, { type: 'image/png' });
         } catch (err) {
-            // If anything goes wrong, return null so the caller can fall back.
             console.warn('[storypot] Share image build failed:', err);
             return null;
         }
     }
 
-    /* ─── Send Media button — share the raw audio/video file ───
-       Separate from the Share button (which sends image + transcript).
-       This one sends ONLY the playable media file via navigator.share —
-       AirDrop, Messages, Mail all carry the audio/video file itself.
-       On iPhone Safari this works for both webm and mp4. On macOS Chrome
-       it may refuse certain MIME types (Chrome restriction we can't bypass);
-       the user can still use Download in that case. */
     function _setupSendMediaButton() {
         const btn = $('detailSendMediaBtn');
         if (!btn) return;
-        // Only show if the browser supports native file share at all.
         if (navigator.share && navigator.canShare) {
             btn.hidden = false;
         }
@@ -2782,7 +2435,6 @@ function init() {
         const title = rec.title || 'Story Pot recording';
         const attribution = person ? `from ${person.name}` : 'from Story Pot';
 
-        // Load the audio/video blob.
         let blobRecord = null;
         try {
             blobRecord = await archive.getBlob(rec.blobId);
@@ -2795,13 +2447,11 @@ function init() {
             return;
         }
 
-        // Build the File object.
         const filename = _filenameForRec(rec, blobRecord.mimeType || blobRecord.blob.type);
         const mediaFile = new File([blobRecord.blob], filename, {
             type: blobRecord.mimeType || blobRecord.blob.type || 'audio/webm'
         });
 
-        // Try to share the media file.
         try {
             if (navigator.canShare({ files: [mediaFile] })) {
                 await navigator.share({
@@ -2812,7 +2462,6 @@ function init() {
                 showToast('Sent.');
                 return;
             }
-            // Browser refused this file type (e.g. Mac Chrome with webm).
             showToast('This browser can\'t send the file directly. Try Download.');
         } catch (err) {
             if (err && err.name === 'AbortError') return;
@@ -2821,33 +2470,15 @@ function init() {
         }
     });
 
-    /* ─── Capability detection for share button ───
-       Show the Share button whenever navigator.share exists at all.
-       The button's click handler has a fallback chain (file → url → clipboard)
-       so it does something useful on every browser that supports any kind of share. */
     function _setupShareButton() {
         const shareBtn = $('detailShareBtn');
         if (!shareBtn) return;
-        // Show if ANY form of share works — file, url, or clipboard
         if (navigator.share || (navigator.clipboard && navigator.clipboard.writeText)) {
             shareBtn.hidden = false;
         }
     }
     _setupShareButton();
 
-    /* ─── Native share recording — with smart fallback chain ───
-       Strategy (updated for Feature C — AirDrop transcript fix):
-       1. Build a composite image that bakes the transcript directly into the
-          image. iOS AirDrop strips the `text` field when files are attached,
-          so we can't rely on it to carry the transcript — we put it on the
-          image itself.
-       2. Try to share BOTH the composite image AND the audio/video file. On
-          iPhone Safari this gives the recipient the story-as-image plus the
-          playable media. On macOS Safari/Chrome that refuses multi-file shares,
-          we fall back to just the image (the user still gets the full story).
-       3. If file share fails entirely, fall back to URL+text share.
-       4. Final fallback: copy share-text to the clipboard.
-       User never sees the fallback machinery — just gets something useful. */
     $('detailShareBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
@@ -2859,8 +2490,6 @@ function init() {
         const attribution = person ? `from ${person.name}` : 'from Story Pot';
         const pageUrl = window.location.href;
 
-        // STAGE 0 — Load the cover photo (if any) as a dataURL so we can
-        // draw it onto the composite image.
         let photoDataUrl = null;
         if (rec.photoBlobId) {
             try {
@@ -2878,12 +2507,8 @@ function init() {
             }
         }
 
-        // STAGE 1 — Build the composite image (transcript baked in).
-        // If this returns null, we fall through to the old raw-file flow.
         const compositeImage = await _buildShareImage(rec, person, category, photoDataUrl);
 
-        // Build rich share text with the transcript included — same shape as
-        // the Card view's share. iMessage/Mail show this alongside the image.
         const shareLines = [title];
         if (category && category.name) shareLines.push(`(${category.name})`);
         if (person && person.name) {
@@ -2900,10 +2525,6 @@ function init() {
         shareLines.push('— shared from Story Pot');
         const richText = shareLines.join('\n');
 
-        // STAGE 3 — Share the composite image + rich text. Single attempt,
-        // mirroring exactly what the Card view's Share button does.
-        // The audio/video file is intentionally NOT attached here — the user
-        // can use the Download button to get the media file itself.
         if (compositeImage && navigator.share && navigator.canShare) {
             try {
                 if (navigator.canShare({ files: [compositeImage] })) {
@@ -2921,7 +2542,6 @@ function init() {
             }
         }
 
-        // STAGE 4 — Try URL + text share (no file).
         if (navigator.share) {
             try {
                 await navigator.share({
@@ -2934,11 +2554,9 @@ function init() {
             } catch (err) {
                 if (err && err.name === 'AbortError') return;
                 console.warn('[storypot] URL share failed, trying clipboard:', err);
-                // fall through to clipboard
             }
         }
 
-        // STAGE 5 — Clipboard fallback.
         const shareText = `${title} — ${attribution}\nListen on Story Pot: ${pageUrl}`;
         try {
             await navigator.clipboard.writeText(shareText);
@@ -2949,10 +2567,6 @@ function init() {
         }
     });
 
-    /* ─── Share as Card — opens a printable card view in a new tab ───
-       The card view is a new page (card.html) that reads the recording
-       data via localStorage handoff, renders a printable card, and lets
-       the user print to PDF or use the native share. */
     $('detailShareCardBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
@@ -2960,9 +2574,6 @@ function init() {
         const person = store.getPersonById(rec.personId);
         const category = store.getCategoryById(rec.categoryId);
 
-        // Pack the card data into a temporary localStorage entry.
-        // Photo and audio blobs are too big to pass via URL, so we encode
-        // just the photo as a dataURL (audio isn't needed on the card).
         let photoDataUrl = null;
         if (rec.photoBlobId) {
             try {
@@ -3001,14 +2612,9 @@ function init() {
             return;
         }
 
-        // Navigate to the card view in the same window.
-        // window.open('_blank') doesn't work inside an installed PWA on iOS —
-        // PWAs run in standalone mode with no tab switcher, so the open call
-        // silently fails. In-place navigation works everywhere.
         window.location.href = 'card.html';
     });
 
-    /* ─── Replace Photo modal — open from detail view ─── */
     const replacePhotoModal = $('replacePhotoModal');
 
     $('detailReplacePhotoBtn').addEventListener('click', () => {
@@ -3022,23 +2628,24 @@ function init() {
     $('replacePhotoCloseBtn').addEventListener('click', _closeReplacePhotoModal);
     $('replacePhotoCancelBtn').addEventListener('click', _closeReplacePhotoModal);
 
-    /* Helper: save a photo blob to the recording in the detail view */
     async function _saveReplacementPhoto(blob) {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
         if (!rec) return;
         try {
-            // Save the new photo blob
             const photoBlobId = await archive.saveBlob(blob, blob.type || 'image/jpeg', 0);
-            // Delete old photo blob if there was one
             if (rec.photoBlobId) {
                 try { await archive.deleteBlob(rec.photoBlobId); } catch {}
             }
-            // Update the recording metadata
-            store.updateRecording(rec.id, { photoBlobId });
+            const updatedRec = store.updateRecording(rec.id, { photoBlobId });
+            if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn() && updatedRec) {
+                const recForDrive = { ...updatedRec, drivePhotoFileId: null };
+                window.FamilyManualDrive.uploadRecordingMedia(recForDrive)
+                    .then(() => window.FamilyManualDrive.pushIndex())
+                    .catch(err => console.warn('[storypot] Drive photo upload failed:', err));
+            }
             showToast('Photo updated.');
             _closeReplacePhotoModal();
-            // Re-open the detail view so the new photo loads
             openDetailModal(rec.id);
         } catch (err) {
             console.warn('[storypot] Replace photo failed:', err);
@@ -3046,9 +2653,9 @@ function init() {
         }
     }
 
-    /* Replace photo — Take Photo path. Reuses the camera modal. */
+    let _replaceModeActive = false;
+
     $('replacePhotoTakeBtn').addEventListener('click', async () => {
-        // Open the camera, but route the snap output through the replacement flow
         _replaceModeActive = true;
         _closeReplacePhotoModal();
         try {
@@ -3066,16 +2673,13 @@ function init() {
         }
     });
 
-    /* Replace photo — Upload path */
-    let _replaceModeActive = false;
     $('replacePhotoUploadBtn').addEventListener('click', () => {
         $('replacePhotoUploadInput').click();
     });
     $('replacePhotoUploadInput').addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
-        e.target.value = ''; // reset for next time
-        // Optionally resize via canvas for consistency with snap photo
+        e.target.value = '';
         try {
             const resized = await _resizeImageBlob(file, 1200);
             _closeReplacePhotoModal();
@@ -3087,7 +2691,6 @@ function init() {
         }
     });
 
-    /* Replace photo — Remove path */
     $('replacePhotoRemoveBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
@@ -3096,7 +2699,7 @@ function init() {
             if (rec.photoBlobId) {
                 try { await archive.deleteBlob(rec.photoBlobId); } catch {}
             }
-            store.updateRecording(rec.id, { photoBlobId: null });
+            store.updateRecording(rec.id, { photoBlobId: null, drivePhotoFileId: null });
             showToast('Photo removed.');
             _closeReplacePhotoModal();
             openDetailModal(rec.id);
@@ -3106,7 +2709,6 @@ function init() {
         }
     });
 
-    /* Helper to resize an image blob via canvas (also strips most metadata) */
     function _resizeImageBlob(blob, maxEdge) {
         return new Promise((resolve, reject) => {
             const img = new Image();
@@ -3132,8 +2734,6 @@ function init() {
         });
     }
 
-    /* Hook into snap photo result — if replacement mode is active,
-       route the snapped photo to the recording instead of the recording-setup. */
     const _origShowPhotoPreview = _showPhotoPreview;
     _showPhotoPreview = function(blob) {
         if (_replaceModeActive) {
@@ -3144,10 +2744,6 @@ function init() {
         _origShowPhotoPreview(blob);
     };
 
-    /* ─── Edit Person — pencil icon on family avatars ───
-       The existing personModal is reused with an "edit mode" flag.
-       In edit mode: title becomes "Edit person", delete button appears,
-       form is pre-filled, save updates instead of adds. */
     let _editingPersonId = null;
 
     function openEditPersonModal(personId) {
@@ -3158,11 +2754,9 @@ function init() {
         $('personModalTitle').textContent = modeLabel('editPersonTitle');
         $('personName').value = person.name || '';
         $('personRelation').value = person.relation || '';
-        // Pre-select the matching color swatch
         Array.from(swatchRow.querySelectorAll('.swatch')).forEach(s => {
             s.classList.toggle('is-active', s.dataset.color === person.color);
         });
-        // If no swatch matched (custom color), select the first one
         if (!swatchRow.querySelector('.swatch.is-active')) {
             swatchRow.querySelector('.swatch').classList.add('is-active');
         }
@@ -3172,7 +2766,6 @@ function init() {
         $('personName').focus();
     }
 
-    /* Wrap the existing close handler to also clear edit mode */
     const _origClosePerson = closePersonModal;
     closePersonModal = function() {
         _origClosePerson();
@@ -3180,7 +2773,6 @@ function init() {
         $('personModalTitle').textContent = modeLabel('addPersonTitle');
         $('personDeleteBtn').hidden = true;
     };
-    // Rebind the handlers that were attached to the old reference
     $('personCloseBtn').addEventListener('click', () => {
         _editingPersonId = null;
         $('personModalTitle').textContent = modeLabel('addPersonTitle');
@@ -3192,13 +2784,10 @@ function init() {
         $('personDeleteBtn').hidden = true;
     });
 
-    /* Listen on the family row for clicks on the edit pencil OR the avatar.
-       The existing handler on peopleRow already filters; we add a sibling
-       handler scoped to .person-edit-btn elements. */
     peopleRow.addEventListener('click', (e) => {
         const editBtn = e.target.closest('.person-edit-btn');
         if (editBtn) {
-            e.stopPropagation(); // don't trigger the parent cell click
+            e.stopPropagation();
             const cell = editBtn.closest('.person-cell');
             if (cell && cell.dataset.personId) {
                 openEditPersonModal(cell.dataset.personId);
@@ -3206,15 +2795,10 @@ function init() {
         }
     });
 
-    /* Patch the person form submit to support edit mode */
-    const _origPersonForm = personForm;
-    // We need to override the submit handler. The original handler is already
-    // attached; we'll add a capture-phase listener that intercepts BEFORE the
-    // original fires when in edit mode.
     personForm.addEventListener('submit', (e) => {
-        if (!_editingPersonId) return; // let the original add-person handler run
+        if (!_editingPersonId) return;
         e.preventDefault();
-        e.stopImmediatePropagation(); // prevent the add-person handler from also firing
+        e.stopImmediatePropagation();
         const name = $('personName').value.trim();
         const relation = $('personRelation').value.trim();
         const colorBtn = swatchRow.querySelector('.swatch.is-active');
@@ -3223,13 +2807,11 @@ function init() {
             $('personName').focus();
             return;
         }
-        // Check for duplicate names against OTHER people (not self)
         const dup = store.getPeople().find(p =>
             p.id !== _editingPersonId &&
             String(p.name || '').trim().toLowerCase() === name.toLowerCase()
         );
         if (dup) {
-            // Show the duplicate hint inline
             $('personNameHint').hidden = false;
             $('personName').focus();
             return;
@@ -3240,9 +2822,8 @@ function init() {
         $('personDeleteBtn').hidden = true;
         personModal.hidden = true;
         showToast('Person updated.');
-    }, true); // capture phase so this fires before the add-person handler
+    }, true);
 
-    /* Delete person from inside the edit modal */
     $('personDeleteBtn').addEventListener('click', () => {
         if (!_editingPersonId) return;
         const person = store.getPersonById(_editingPersonId);
@@ -3260,7 +2841,6 @@ function init() {
         showToast('Person deleted.');
     });
 
-    /* Service worker */
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(err => {
             console.warn('Service worker registration failed.', err);
