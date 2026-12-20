@@ -25,6 +25,7 @@
     let pendingAuthResolvers = [];
     let pushTimer = null;
     let syncPromise = null;
+    let lastSyncError = null;
 
     function loadSavedToken() {
         try {
@@ -41,6 +42,7 @@
     function saveToken(token, expiresInSec) {
         tokenExpiresAt = Date.now() + (Number(expiresInSec || 3600) * 1000);
         accessToken = token;
+        lastSyncError = null;
         try {
             sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({
                 token: accessToken,
@@ -83,6 +85,7 @@
                 const resolvers = pendingAuthResolvers.splice(0, pendingAuthResolvers.length);
                 if (!resp || resp.error) {
                     const err = new Error(resp && resp.error ? resp.error : 'Google sign-in failed.');
+                    lastSyncError = err.message;
                     resolvers.forEach(r => r.reject(err));
                     return;
                 }
@@ -278,7 +281,7 @@
         if (Array.isArray(data.people)) {
             localStorage.setItem(KEY_PEOPLE, JSON.stringify(data.people));
         }
-        if (Array.isArray(data.categories)) {
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
             localStorage.setItem(KEY_CATEGORIES, JSON.stringify(data.categories));
         }
         if (Array.isArray(data.recordings)) {
@@ -286,8 +289,13 @@
         }
     }
 
-    async function uploadRecordingMedia(rec) {
-        if (!isSignedIn() || !rec) return rec;
+    async function uploadRecordingMedia(rec, opts = {}) {
+        if (!rec) return rec;
+        if (!isSignedIn()) {
+            if (!opts.requireAuth) return rec;
+            await signIn('');
+        }
+
         let changed = false;
         const next = { ...rec };
 
@@ -317,6 +325,19 @@
             writeLocalMetadata(current);
         }
         return next;
+    }
+
+    async function ensureRecordingsUploaded(recordings) {
+        const list = Array.isArray(recordings) ? recordings : [];
+        const updated = [];
+        for (const rec of list) {
+            if ((rec.blobId && !rec.driveMediaFileId) || (rec.photoBlobId && !rec.drivePhotoFileId)) {
+                updated.push(await uploadRecordingMedia(rec, { requireAuth: true }));
+            } else {
+                updated.push(rec);
+            }
+        }
+        return updated;
     }
 
     async function hydrateRemoteMedia(recordings) {
@@ -351,6 +372,7 @@
         syncPromise = (async () => {
             const existing = await findFileInVault(INDEX_FILENAME);
             const localData = readLocalMetadata();
+            localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
             return uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
         })().finally(() => {
             syncPromise = null;
@@ -362,7 +384,11 @@
         if (!isSignedIn()) return;
         clearTimeout(pushTimer);
         pushTimer = setTimeout(() => {
-            pushIndex().catch(err => console.warn('[gdrive-sync] Push failed:', err));
+            pushIndex().catch(err => {
+                lastSyncError = err.message;
+                updateUI('Vault sync failed — check sign-in', false);
+                console.warn('[gdrive-sync] Push failed:', err);
+            });
         }, 600);
     }
 
@@ -374,6 +400,7 @@
             const localData = readLocalMetadata();
 
             if (!existing) {
+                localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
                 await uploadJsonFile(INDEX_FILENAME, localData, null);
                 updateUI('Synced · Family Manual Vault', true);
                 return localData;
@@ -391,10 +418,15 @@
                 return merged;
             }
 
+            localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
             await uploadJsonFile(INDEX_FILENAME, localData, existing.id);
             updateUI('Synced to Vault', true);
             return localData;
-        })().finally(() => {
+        })().catch(err => {
+            lastSyncError = err.message;
+            updateUI(err.message || 'Vault sync failed', false);
+            throw err;
+        }).finally(() => {
             syncPromise = null;
         });
         return syncPromise;
@@ -427,6 +459,7 @@
         schedulePushIndex,
         syncVault,
         uploadRecordingMedia,
-        uploadBlobFile
+        uploadBlobFile,
+        getLastError: () => lastSyncError
     };
 })();
