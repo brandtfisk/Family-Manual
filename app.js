@@ -9,10 +9,10 @@
 'use strict';
 
 /* ─────────────────────────────────────────────────────────────
-   MODE BOOTSTRAP — Family / Team archive toggle
-   Applies masthead labels, swaps the logo, wires the toggle
-   buttons, and exposes window.StoryPotMode for the rest of
-   app.js to read. Self-contained IIFE so it runs immediately.
+   MODE BOOTSTRAP — Family Manual lock
+   Keeps the archive locked to 'family' mode across reloads and
+   secondary pages, applies masthead labels/logo, and hides any
+   Team switcher UI so branding cannot revert.
    ──────────────────────────────────────────────────────────── */
 (function () {
     const KEY = 'storypot-dark.active-mode';
@@ -23,19 +23,16 @@
             editPerson: 'Edit person',
             tagline:    'A family memory archive',
             logo:       'booknotelogo2.png'
-        },
-        team: {
-            family:     'Team',
-            addPerson:  'Add contributor',
-            editPerson: 'Edit contributor',
-            tagline:    'A team memory archive',
-            logo:       'twobookslogo.png'
         }
     };
 
     function getMode() {
-        try { return localStorage.getItem(KEY) || 'family'; }
-        catch { return 'family'; }
+        try {
+            if (localStorage.getItem(KEY) !== 'family') {
+                localStorage.setItem(KEY, 'family');
+            }
+        } catch {}
+        return 'family';
     }
 
     function applyMode() {
@@ -50,47 +47,30 @@
         const logo = document.getElementById('masthead-logo');
         if (logo) logo.src = labels.logo;
 
-        document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
-            const isActive = btn.getAttribute('data-mode') === mode;
-            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-            btn.classList.toggle('mode-toggle-btn--active', isActive);
+        document.querySelectorAll('.mode-toggle, .mode-toggle-btn').forEach(el => {
+            if (el.classList.contains('mode-toggle')) {
+                el.hidden = true;
+                el.style.display = 'none';
+            } else if (el.getAttribute('data-mode') === 'team') {
+                el.hidden = true;
+                el.style.display = 'none';
+            } else {
+                el.setAttribute('aria-pressed', 'true');
+                el.classList.add('mode-toggle-btn--active');
+            }
         });
 
-        document.body.classList.toggle('mode-team',   mode === 'team');
-        document.body.classList.toggle('mode-family', mode === 'family');
+        document.body.classList.toggle('mode-team', false);
+        document.body.classList.toggle('mode-family', true);
 
-        /* Update the browser chrome color to match the active mode.
-           The <meta name="theme-color"> tag controls the address-bar
-           tint on mobile browsers and the title-bar color in
-           installed PWAs. Family mode = near-black to match the
-           dark theme; Team mode = cool gray to match the light theme.
-           Must match the --c-paper value for the active mode in style.css. */
         const themeColorMeta = document.querySelector('meta[name="theme-color"]');
         if (themeColorMeta) {
-            themeColorMeta.setAttribute(
-                'content',
-                mode === 'team' ? '#F4F6FA' : '#0A0A0A'
-            );
+            themeColorMeta.setAttribute('content', '#0A0A0A');
         }
     }
 
-    function switchMode(newMode) {
-        if (newMode !== 'family' && newMode !== 'team') return;
-        if (newMode === getMode()) return;
-        try { localStorage.setItem(KEY, newMode); } catch {}
-        // Reload so every factory, render, and cache re-initializes
-        // against the new mode's localStorage keys.
-        window.location.reload();
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        applyMode();
-        document.querySelectorAll('.mode-toggle-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                switchMode(btn.getAttribute('data-mode'));
-            });
-        });
-    });
+    document.addEventListener('DOMContentLoaded', applyMode);
+    if (document.readyState !== 'loading') applyMode();
 
     window.StoryPotMode = { get: getMode, apply: applyMode };
 })();
@@ -193,40 +173,23 @@ const LANGUAGE_GROUPS = [
 ];
 
 /* ═════════════════════════════════════════════════════════════
-   ARCHIVE TYPE — Family or Team mode.
-   Story Pot can be used as a family memory archive (Marisol recording
-   Nana) OR as a workplace memory archive (Priya running Recipe Fridays
-   for her hybrid team). Same architecture, different labels, fully
-   separate data.
-
-   Implementation: every localStorage key is namespaced under the
-   active mode. IndexedDB blobs are pooled because blobs are content,
-   not context — a recording's metadata knows what mode it belongs to.
+   ARCHIVE NAMESPACE — Family Manual locked to 'family'
    ═════════════════════════════════════════════════════════════ */
 
 const KEY_ACTIVE_MODE = 'storypot-dark.active-mode';
 
 function activeMode() {
-    try {
-        return localStorage.getItem(KEY_ACTIVE_MODE) || 'family';
-    } catch {
-        return 'family';
-    }
+    return 'family';
 }
 
-function setActiveMode(mode) {
-    if (mode !== 'family' && mode !== 'team') return;
-    try { localStorage.setItem(KEY_ACTIVE_MODE, mode); } catch {}
+function setActiveMode() {
+    try { localStorage.setItem(KEY_ACTIVE_MODE, 'family'); } catch {}
 }
 
-/* modeKey('people.v1') → 'storypot-dark.family.people.v1' or
-                          'storypot-dark.team.people.v1' depending on mode. */
 function modeKey(suffix) {
-    return `storypot-dark.${activeMode()}.${suffix}`;
+    return `storypot-dark.family.${suffix}`;
 }
 
-/* Labels swap per mode. Used by render code so the same DOM template
-   produces 'Family' or 'Team' as appropriate. */
 const MODE_LABELS = {
     family: {
         modeName:        'Family',
@@ -242,33 +205,13 @@ const MODE_LABELS = {
             { id: 'story',  name: 'Story',  color: '#A8A8A8', isDefault: true },
             { id: 'poem',   name: 'Poem',   color: '#FF6B9D', isDefault: true }
         ]
-    },
-    team: {
-        modeName:        'Team',
-        addPersonLabel:  '+ add',
-        personSingular:  'contributor',
-        personPlural:    'contributors',
-        whoLabel:        'Who?',
-        addPersonTitle:  'Add contributor',
-        editPersonTitle: 'Edit contributor',
-        defaultCategories: [
-            { id: 'recipe', name: 'Recipe', color: '#7C8FFF', isDefault: true },
-            { id: 'song',   name: 'Song',   color: '#FFB347', isDefault: true },
-            { id: 'story',  name: 'Story',  color: '#A8A8A8', isDefault: true },
-            { id: 'poem',   name: 'Joke',   color: '#FF6B9D', isDefault: true }
-        ]
     }
 };
 
 function modeLabel(key) {
-    return MODE_LABELS[activeMode()][key] || MODE_LABELS.family[key] || key;
+    return MODE_LABELS.family[key] || key;
 }
 
-/* ─── One-time migration ─────────────────────────────────────
-   If the user has data saved under the old un-namespaced keys
-   (storypot-dark.people.v1 etc.) — meaning they used Story Pot
-   before this feature shipped — migrate that data into the
-   family.* namespace so they don't lose their recordings. */
 function migrateLegacyKeysToFamilyMode() {
     const legacyKeys = [
         'storypot-dark.people.v1',
@@ -283,7 +226,6 @@ function migrateLegacyKeysToFamilyMode() {
             if (val === null) return;
             const suffix = oldKey.replace('storypot-dark.', '');
             const newKey = `storypot-dark.family.${suffix}`;
-            // Only migrate if the new key doesn't already have data
             if (localStorage.getItem(newKey) === null) {
                 localStorage.setItem(newKey, val);
                 migrated++;
@@ -298,16 +240,10 @@ function migrateLegacyKeysToFamilyMode() {
     }
 }
 migrateLegacyKeysToFamilyMode();
+setActiveMode();
 
 /* ─────────────────────────────────────────────────────────────
    ARCHIVE FACTORY — IndexedDB-backed blob storage
-   Holds the actual audio/video blob data. Each blob can be
-   megabytes; localStorage's 5 MB cap won't hold even one video.
-   IndexedDB handles gigabytes and supports binary blobs natively.
-
-   Schema:
-     - objectStore "media" with autoIncrement key
-     - { id, blob, mimeType, durationMs, createdAt }
    ──────────────────────────────────────────────────────────── */
 
 function createArchive() {
@@ -390,11 +326,8 @@ function createArchive() {
     };
 }
 
-
 /* ─────────────────────────────────────────────────────────────
-   PERSON STORE FACTORY — closure over the people, categories,
-   and recordings metadata. All saved to localStorage. The actual
-   media blobs are held by the archive (IndexedDB) above.
+   PERSON STORE FACTORY
    ──────────────────────────────────────────────────────────── */
 
 function createPersonStore() {
@@ -403,7 +336,7 @@ function createPersonStore() {
     const KEY_RECORDINGS = modeKey('recordings.v1');
     const KEY_META       = modeKey('meta.v1');
 
-    const DEFAULT_CATEGORIES = MODE_LABELS[activeMode()].defaultCategories.map(c => ({ ...c }));
+    const DEFAULT_CATEGORIES = MODE_LABELS.family.defaultCategories.map(c => ({ ...c }));
 
     function _loadJSON(key, fallback) {
         try {
@@ -591,9 +524,8 @@ function createPersonStore() {
     };
 }
 
-
 /* ─────────────────────────────────────────────────────────────
-   MEDIA RECORDER FACTORY — wraps the MediaRecorder API
+   MEDIA RECORDER FACTORY
    ──────────────────────────────────────────────────────────── */
 
 function createMediaRecorder() {
@@ -794,9 +726,8 @@ function createMediaRecorder() {
     };
 }
 
-
 /* ─────────────────────────────────────────────────────────────
-   TRANSCRIBER FACTORY — Web Speech API wrapper
+   TRANSCRIBER FACTORY
    ──────────────────────────────────────────────────────────── */
 
 function createTranscriber() {
@@ -867,7 +798,6 @@ function createTranscriber() {
     };
 }
 
-
 /* ─────────────────────────────────────────────────────────────
    SEARCH INDEX FACTORY
    ──────────────────────────────────────────────────────────── */
@@ -897,7 +827,6 @@ function createSearchIndex() {
         }
     };
 }
-
 
 /* ─────────────────────────────────────────────────────────────
    FORMAT HELPERS
@@ -946,7 +875,6 @@ function isLightOnColor(hex) {
     return lum < 0.55;
 }
 
-
 /* ─────────────────────────────────────────────────────────────
    TOAST
    ──────────────────────────────────────────────────────────── */
@@ -963,7 +891,6 @@ function showToast(message, ms = 2400) {
         setTimeout(() => { toast.hidden = true; }, 350);
     }, ms);
 }
-
 
 /* ─────────────────────────────────────────────────────────────
    INIT — wire all the factories to the DOM
@@ -1243,7 +1170,6 @@ function init() {
         }
     }
 
-    /* Subscribe to store changes + push metadata index to Google Drive */
     let _didInitialStoreEmit = false;
     store.onChange(state => {
         render(state);
@@ -1786,16 +1712,10 @@ function init() {
     });
 
     $('cameraSnapBtn').addEventListener('click', () => {
-        console.log('[storypot] Snap button clicked');
         const video = $('cameraVideo');
         const canvas = $('cameraCanvas');
 
         if (!video.videoWidth || !video.videoHeight) {
-            console.warn('[storypot] Snap: video not ready', {
-                videoWidth: video.videoWidth,
-                videoHeight: video.videoHeight,
-                readyState: video.readyState
-            });
             showToast('Camera not ready yet. Try again.');
             return;
         }
@@ -1837,7 +1757,6 @@ function init() {
         }
 
         if (!blob || blob.size === 0) {
-            console.error('[storypot] Snap: blob is empty');
             showToast('Photo was empty.');
             return;
         }
@@ -1951,7 +1870,7 @@ function init() {
         }
     }
 
-    /* Stop & save + upload media blobs to Google Drive */
+    /* Stop & save + explicit Vault media backup check */
     $('recStopBtn').addEventListener('click', async () => {
         if (recorder.getState() === 'idle') return;
         try {
@@ -1985,16 +1904,26 @@ function init() {
                 photoBlobId
             });
 
-            if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn() && savedRec) {
-                window.FamilyManualDrive.uploadRecordingMedia(savedRec)
-                    .then(() => window.FamilyManualDrive.pushIndex())
-                    .catch(err => console.warn('[storypot] Drive media upload failed:', err));
-            }
-
             recModal.hidden = true;
             recVideo.srcObject = null;
             recTranscript.textContent = '';
-            showToast('Saved to the pot.');
+
+            if (window.FamilyManualDrive && savedRec) {
+                if (window.FamilyManualDrive.isSignedIn()) {
+                    try {
+                        await window.FamilyManualDrive.uploadRecordingMedia(savedRec, { requireAuth: true });
+                        await window.FamilyManualDrive.pushIndex();
+                        showToast('Saved & backed up to Vault.');
+                    } catch (driveErr) {
+                        console.warn('[storypot] Drive media upload failed:', driveErr);
+                        showToast('Saved locally — tap "Sign in with Google" to back up media to Vault.', 4500);
+                    }
+                } else {
+                    showToast('Saved locally — sign in with Google to back up to Vault.', 4500);
+                }
+            } else {
+                showToast('Saved to the pot.');
+            }
         } catch (err) {
             console.error('Save failed:', err);
             showToast('Save failed.', 3000);
@@ -2242,10 +2171,7 @@ function init() {
 
     async function _buildShareImage(rec, person, category, photoDataUrl) {
         try {
-            const isTeam = document.body.classList.contains('mode-team');
-            const palette = isTeam
-                ? { bg: '#F4F6FA', surface: '#FFFFFF', ink: '#1A1A1A', inkSoft: '#5A5A5A', muted: '#8A8A8A', divider: '#E1E5EC' }
-                : { bg: '#0A0A0A', surface: '#161616', ink: '#F5F5F5', inkSoft: '#A8A8A8', muted: '#6B6B6B', divider: '#2A2A2A' };
+            const palette = { bg: '#0A0A0A', surface: '#161616', ink: '#F5F5F5', inkSoft: '#A8A8A8', muted: '#6B6B6B', divider: '#2A2A2A' };
 
             const W = 1080;
             const PAD = 64;
@@ -2637,12 +2563,16 @@ function init() {
             if (rec.photoBlobId) {
                 try { await archive.deleteBlob(rec.photoBlobId); } catch {}
             }
-            const updatedRec = store.updateRecording(rec.id, { photoBlobId });
-            if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn() && updatedRec) {
-                const recForDrive = { ...updatedRec, drivePhotoFileId: null };
-                window.FamilyManualDrive.uploadRecordingMedia(recForDrive)
-                    .then(() => window.FamilyManualDrive.pushIndex())
-                    .catch(err => console.warn('[storypot] Drive photo upload failed:', err));
+            const updatedRec = store.updateRecording(rec.id, { photoBlobId, drivePhotoFileId: null });
+            if (window.FamilyManualDrive && updatedRec) {
+                if (window.FamilyManualDrive.isSignedIn()) {
+                    try {
+                        await window.FamilyManualDrive.uploadRecordingMedia(updatedRec, { requireAuth: true });
+                        await window.FamilyManualDrive.pushIndex();
+                    } catch (err) {
+                        console.warn('[storypot] Drive photo upload failed:', err);
+                    }
+                }
             }
             showToast('Photo updated.');
             _closeReplacePhotoModal();
