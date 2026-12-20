@@ -18,13 +18,14 @@
 <style>
   html.vault-locked,
   html.vault-locked body {
-    overflow: hidden;
-    height: 100%;
+    overflow: hidden !important;
+    height: 100dvh !important;
+    overscroll-behavior: none;
   }
   .vault-lock-gate {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483647 !important;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -35,7 +36,7 @@
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
   .vault-lock-gate[hidden] {
-    display: none;
+    display: none !important;
   }
   .vault-lock-card {
     width: 100%;
@@ -69,8 +70,9 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .vault-lock-btn:hover {
-    opacity: 0.92;
+  .vault-lock-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
   }
 </style>
 </head>
@@ -131,52 +133,62 @@
 
 </div>
 
-<script src="gdrive-sync.js" defer></script>
-<script src="home.js" defer></script>
+<script src="gdrive-sync.js?v=2"></script>
+<script src="home.js?v=2" defer></script>
 <script>
   (function () {
+    const gate = document.getElementById('vaultLockGate');
+    const shell = document.getElementById('appShell');
+    const gateBtn = document.getElementById('vaultGateSignInBtn');
+    const statusEl = document.getElementById('vaultLockStatus');
+
     function syncLockState() {
       const signedIn = Boolean(window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn());
-      const gate = document.getElementById('vaultLockGate');
-      const shell = document.getElementById('appShell');
       document.documentElement.classList.toggle('vault-locked', !signedIn);
       if (gate) gate.hidden = signedIn;
       if (shell) shell.hidden = !signedIn;
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      syncLockState();
-      const gateBtn = document.getElementById('vaultGateSignInBtn');
-      const origBtn = document.getElementById('googleSignInBtn');
-      const statusEl = document.getElementById('vaultLockStatus');
-
-      if (gateBtn) {
-        gateBtn.addEventListener('click', async () => {
-          gateBtn.disabled = true;
-          if (statusEl) statusEl.textContent = 'Opening Google sign-in…';
-          try {
-            if (window.FamilyManualDrive && typeof window.FamilyManualDrive.signIn === 'function') {
-              await window.FamilyManualDrive.signIn('consent');
-              if (typeof window.FamilyManualDrive.syncVault === 'function') {
-                await window.FamilyManualDrive.syncVault();
-              }
-              syncLockState();
-              window.location.reload();
-              return;
-            }
-            if (origBtn) {
-              origBtn.click();
-            } else if (statusEl) {
-              statusEl.textContent = 'Google sync script is still loading. Try again in a moment.';
-            }
-          } catch (err) {
-            if (statusEl) statusEl.textContent = (err && err.message) || 'Sign-in failed. Try again.';
-          } finally {
-            gateBtn.disabled = false;
+    function waitForDrive(timeoutMs = 5000) {
+      if (window.FamilyManualDrive) return Promise.resolve(window.FamilyManualDrive);
+      return new Promise((resolve, reject) => {
+        const start = Date.now();
+        const timer = setInterval(() => {
+          if (window.FamilyManualDrive) {
+            clearInterval(timer);
+            resolve(window.FamilyManualDrive);
+          } else if (Date.now() - start > timeoutMs) {
+            clearInterval(timer);
+            reject(new Error('gdrive-sync.js did not load. Check DevTools Console for script errors.'));
           }
-        });
-      }
-    });
+        }, 50);
+      });
+    }
+
+    syncLockState();
+
+    if (gateBtn) {
+      gateBtn.addEventListener('click', async () => {
+        gateBtn.disabled = true;
+        if (statusEl) statusEl.textContent = 'Connecting to Google sign-in…';
+        try {
+          const drive = await waitForDrive();
+          if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+            throw new Error('Google sign-in SDK blocked or still loading. Disable blockers and retry.');
+          }
+          await drive.signIn('consent');
+          if (typeof drive.syncVault === 'function') {
+            await drive.syncVault();
+          }
+          syncLockState();
+          window.location.reload();
+        } catch (err) {
+          if (statusEl) statusEl.textContent = (err && err.message) || 'Sign-in failed. Try again.';
+        } finally {
+          gateBtn.disabled = false;
+        }
+      });
+    }
   })();
 </script>
 </body>
