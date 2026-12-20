@@ -16,12 +16,20 @@
 <link rel="icon" type="image/png" href="booknotelogo.png">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
+  html.vault-locked,
+  html.vault-locked body {
+    overflow: hidden;
+    height: 100%;
+  }
   .vault-lock-gate {
-    min-height: 100dvh;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 24px;
+    overflow-y: auto;
     background: #0A0A0A;
     color: #F5F5F5;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -66,7 +74,7 @@
   }
 </style>
 </head>
-<body>
+<body class="vault-locked">
 <div id="vaultLockGate" class="vault-lock-gate" role="dialog" aria-modal="true" aria-labelledby="vaultLockTitle">
   <div class="vault-lock-card">
     <h1 id="vaultLockTitle">Family Manual Vault</h1>
@@ -125,5 +133,51 @@
 
 <script src="gdrive-sync.js" defer></script>
 <script src="home.js" defer></script>
+<script>
+  (function () {
+    function syncLockState() {
+      const signedIn = Boolean(window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn());
+      const gate = document.getElementById('vaultLockGate');
+      const shell = document.getElementById('appShell');
+      document.documentElement.classList.toggle('vault-locked', !signedIn);
+      if (gate) gate.hidden = signedIn;
+      if (shell) shell.hidden = !signedIn;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      syncLockState();
+      const gateBtn = document.getElementById('vaultGateSignInBtn');
+      const origBtn = document.getElementById('googleSignInBtn');
+      const statusEl = document.getElementById('vaultLockStatus');
+
+      if (gateBtn) {
+        gateBtn.addEventListener('click', async () => {
+          gateBtn.disabled = true;
+          if (statusEl) statusEl.textContent = 'Opening Google sign-in…';
+          try {
+            if (window.FamilyManualDrive && typeof window.FamilyManualDrive.signIn === 'function') {
+              await window.FamilyManualDrive.signIn('consent');
+              if (typeof window.FamilyManualDrive.syncVault === 'function') {
+                await window.FamilyManualDrive.syncVault();
+              }
+              syncLockState();
+              window.location.reload();
+              return;
+            }
+            if (origBtn) {
+              origBtn.click();
+            } else if (statusEl) {
+              statusEl.textContent = 'Google sync script is still loading. Try again in a moment.';
+            }
+          } catch (err) {
+            if (statusEl) statusEl.textContent = (err && err.message) || 'Sign-in failed. Try again.';
+          } finally {
+            gateBtn.disabled = false;
+          }
+        });
+      }
+    });
+  })();
+</script>
 </body>
 </html>
