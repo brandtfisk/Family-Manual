@@ -1,7 +1,7 @@
 /* ════════════════════════════════════════════════════════════════
    FAMILY MANUAL — GOOGLE DRIVE SYNC
    Signs in with Google Identity Services and syncs metadata +
-   media blobs to the shared "Family Manual Vault" folder.
+   category-grouped media blobs to "Family Manual Vault".
    ════════════════════════════════════════════════════════════════ */
 (function () {
     'use strict';
@@ -19,6 +19,13 @@
     const STORE_NAME = 'media';
     const DB_VERSION = 1;
 
+    const DEFAULT_CATEGORY_NAMES = {
+        recipe: 'Recipes',
+        song: 'Songs',
+        story: 'Stories',
+        poem: 'Poems'
+    };
+
     let accessToken = null;
     let tokenExpiresAt = 0;
     let tokenClient = null;
@@ -26,6 +33,7 @@
     let pushTimer = null;
     let syncPromise = null;
     let lastSyncError = null;
+    const folderIdCache = new Map();
 
     function loadSavedToken() {
         try {
@@ -54,6 +62,7 @@
     function clearToken() {
         accessToken = null;
         tokenExpiresAt = 0;
+        folderIdCache.clear();
         try { sessionStorage.removeItem(TOKEN_STORAGE_KEY); } catch {}
     }
 
@@ -124,10 +133,40 @@
         return res;
     }
 
-    async function findAllFilesInVault(filename) {
-        const safeName = filename.replace(/'/g, "\\'");
+    function sanitizeDriveName(name, fallback = 'Untitled') {
+        const cleaned = String(name || '')
+            .replace(/[\\/:*?"<>|]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 90);
+        return cleaned || fallback;
+    }
+
+    function pluralizeCategory(label) {
+        const clean = sanitizeDriveName(label, 'Uncategorized');
+        const lower = clean.toLowerCase();
+        if (DEFAULT_CATEGORY_NAMES[lower]) return DEFAULT_CATEGORY_NAMES[lower];
+        if (lower.endsWith('y') && !/[aeiou]y$/i.test(clean)) {
+            return clean.slice(0, -1) + 'ies';
+        }
+        if (!lower.endsWith('s')) return clean + 's';
+        return clean;
+    }
+
+    function resolveCategoryFolderName(categoryId, categories) {
+        const list = Array.isArray(categories) ? categories : [];
+        const match = list.find(c => c && c.id === categoryId);
+        if (match && match.name) return pluralizeCategory(match.name);
+        if (categoryId && DEFAULT_CATEGORY_NAMES[String(categoryId).toLowerCase()]) {
+            return DEFAULT_CATEGORY_NAMES[String(categoryId).toLowerCase()];
+        }
+        return categoryId ? pluralizeCategory(categoryId) : 'Uncategorized';
+    }
+
+    async function findAllFilesInVault(filename, parentId = VAULT_FOLDER_ID) {
+        const safeName = String(filename).replace(/'/g, "\\'");
         const q = encodeURIComponent(
-            `'${VAULT_FOLDER_ID}' in parents and name = '${safeName}' and trashed = false`
+            `'${parentId}' in parents and name = '${safeName}' and trashed = false`
         );
         const res = await driveFetch(
             `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=20`
@@ -137,9 +176,43 @@
         return data.files || [];
     }
 
-    async function findFileInVault(filename) {
-        const files = await findAllFilesInVault(filename);
+    async function findFileInVault(filename, parentId = VAULT_FOLDER_ID) {
+        const files = await findAllFilesInVault(filename, parentId);
         return files[0] || null;
+    }
+
+    async function getOrCreateSubfolder(folderName, parentId = VAULT_FOLDER_ID) {
+        const safeName = sanitizeDriveName(folderName, 'Uncategorized');
+        const cacheKey = `${parentId}:${safeName.toLowerCase()}`;
+        if (folderIdCache.has(cacheKey)) return folderIdCache.get(cacheKey);
+
+        const q = encodeURIComponent(
+            `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and name = '${safeName.replace(/'/g, "\\'")}' and trashed = false`
+        );
+        const searchRes = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`
+        );
+        if (!searchRes.ok) throw new Error(`Folder search failed (${searchRes.status})`);
+        const searchData = await searchRes.json();
+        if (searchData.files && searchData.files[0]) {
+            const id = searchData.files[0].id;
+            folderIdCache.set(cacheKey, id);
+            return id;
+        }
+
+        const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+            body: JSON.stringify({
+                name: safeName,
+                mimeType: 'application/vnd.google-apps.folder',
+                parents: [parentId]
+            })
+        });
+        if (!createRes.ok) throw new Error(`Folder create failed (${createRes.status})`);
+        const created = await createRes.json();
+        folderIdCache.set(cacheKey, created.id);
+        return created.id;
     }
 
     async function downloadJsonFile(fileId) {
@@ -187,13 +260,13 @@
         return res.json();
     }
 
-    async function uploadBlobFile(filename, blob) {
+    async function uploadBlobFile(filename, blob, parentId = VAULT_FOLDER_ID) {
         const boundary = 'fm_blob_' + Date.now();
         const mimeType = blob.type || 'application/octet-stream';
         const metadata = {
             name: filename,
             mimeType,
-            parents: [VAULT_FOLDER_ID]
+            parents: [parentId]
         };
 
         const metaPart = new TextEncoder().encode(
@@ -296,14 +369,26 @@
             await signIn('');
         }
 
+        const current = readLocalMetadata();
+        const person = (current.people || []).find(p => p.id === rec.personId);
+        const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
+        const categoryFolderId = await getOrCreateSubfolder(categoryFolderName, VAULT_FOLDER_ID);
+
+        const baseTitle = sanitizeDriveName(rec.title, 'Recording');
+        const personSuffix = person && person.name ? ` - ${sanitizeDriveName(person.name)}` : '';
+        const mediaBase = `${baseTitle}${personSuffix}`;
+
         let changed = false;
         const next = { ...rec };
 
         if (next.blobId && !next.driveMediaFileId) {
             const recBlob = await getBlobRecord(next.blobId);
             if (recBlob && recBlob.blob) {
-                const ext = (recBlob.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
-                const uploaded = await uploadBlobFile(`fm-media-${next.id}.${ext}`, recBlob.blob);
+                const mime = recBlob.mimeType || recBlob.blob.type || next.mimeType || '';
+                const ext = next.mode === 'audio'
+                    ? (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm')
+                    : (mime.includes('mp4') ? 'mp4' : 'webm');
+                const uploaded = await uploadBlobFile(`${mediaBase}.${ext}`, recBlob.blob, categoryFolderId);
                 next.driveMediaFileId = uploaded.id;
                 changed = true;
             }
@@ -312,14 +397,14 @@
         if (next.photoBlobId && !next.drivePhotoFileId) {
             const photoBlob = await getBlobRecord(next.photoBlobId);
             if (photoBlob && photoBlob.blob) {
-                const uploaded = await uploadBlobFile(`fm-photo-${next.id}.jpg`, photoBlob.blob);
+                const ext = (photoBlob.blob.type || '').includes('png') ? 'png' : 'jpg';
+                const uploaded = await uploadBlobFile(`${mediaBase} - photo.${ext}`, photoBlob.blob, categoryFolderId);
                 next.drivePhotoFileId = uploaded.id;
                 changed = true;
             }
         }
 
         if (changed) {
-            const current = readLocalMetadata();
             current.recordings = (current.recordings || []).map(r => (r.id === next.id ? next : r));
             current.updatedAt = Date.now();
             writeLocalMetadata(current);
