@@ -26,6 +26,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 
@@ -237,8 +238,6 @@
       <button type="button" class="btn btn-ghost photo-btn" id="recPhotoUploadBtn">
         <span class="photo-btn-icon">🖼</span> Upload
       </button>
-      <!-- Hidden file input for upload-from-library. The 'capture' attribute
-           lets mobile browsers offer the camera as an option too. -->
       <input type="file" id="recPhotoFile" accept="image/*" hidden>
     </div>
     <!-- Photo preview — only visible after a photo is selected -->
@@ -362,4 +361,112 @@
     <div class="modal-actions modal-actions--space">
       <button type="button" class="btn btn-ghost btn-danger" id="detailDeleteBtn">Delete</button>
       <div class="detail-actions-group">
-        <button type="button" class="btn btn-ghost btn-icon-text" id="
+        <button type="button" class="btn btn-ghost btn-icon-text" id="detailReplacePhotoBtn">Photo</button>
+        <button type="button" class="btn btn-ghost btn-icon-text" id="detailDownloadBtn">Download</button>
+        <button type="button" class="btn btn-ghost btn-icon-text" id="detailSendMediaBtn" hidden>Send file</button>
+        <button type="button" class="btn btn-ghost btn-icon-text" id="detailShareCardBtn">Card</button>
+        <button type="button" class="btn btn-ghost btn-icon-text" id="detailShareBtn" hidden>Share</button>
+        <button type="button" class="btn btn-solid" id="detailEditBtn">Edit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     EDIT TRANSCRIPT MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="editModal" hidden role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+  <div class="modal">
+    <header class="modal-head">
+      <h2 id="editModalTitle">Edit transcript</h2>
+      <button type="button" class="icon-btn" id="editCloseBtn" aria-label="Close">✕</button>
+    </header>
+    <textarea id="editTextarea" class="form-input form-textarea" rows="8" placeholder="Type or edit the transcript..."></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="editCancelBtn">Cancel</button>
+      <button type="button" class="btn btn-solid" id="editSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     TRANSCRIBE DISCLOSURE MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="transcribeDisclosureModal" hidden role="dialog" aria-modal="true">
+  <div class="modal">
+    <header class="modal-head">
+      <h2>Auto-transcription</h2>
+    </header>
+    <p class="modal-helper">Live transcription uses your browser's speech recognition service. You can turn it off anytime.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="transcribeDisclosureSkipBtn">Skip</button>
+      <button type="button" class="btn btn-solid" id="transcribeDisclosureOkBtn">Got it</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     DUPLICATE PREVENTION MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="duplicateModal" hidden role="dialog" aria-modal="true">
+  <div class="modal">
+    <header class="modal-head">
+      <h2>Already exists</h2>
+    </header>
+    <p class="modal-helper" id="duplicateModalMessage"></p>
+    <p class="modal-helper" id="duplicateModalSub"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="duplicateCancelBtn">Cancel</button>
+      <button type="button" class="btn btn-solid" id="duplicateUseExistingBtn">Use existing</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     CAMERA MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="cameraModal" hidden role="dialog" aria-modal="true" aria-labelledby="cameraModalTitle">
+  <div class="modal">
+    <header class="modal-head">
+      <h2 id="cameraModalTitle">Take photo</h2>
+      <button type="button" class="icon-btn" id="cameraCloseBtn" aria-label="Close">✕</button>
+    </header>
+    <div class="camera-wrap">
+      <video id="cameraVideo" autoplay playsinline muted></video>
+      <canvas id="cameraCanvas" hidden></canvas>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="cameraCancelBtn">Cancel</button>
+      <button type="button" class="btn btn-solid" id="cameraSnapBtn">Snap</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     REPLACE PHOTO MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="replacePhotoModal" hidden role="dialog" aria-modal="true" aria-labelledby="replacePhotoModalTitle">
+  <div class="modal">
+    <header class="modal-head">
+      <h2 id="replacePhotoModalTitle">Update photo</h2>
+      <button type="button" class="icon-btn" id="replacePhotoCloseBtn" aria-label="Close">✕</button>
+    </header>
+    <div class="photo-controls">
+      <button type="button" class="btn btn-ghost photo-btn" id="replacePhotoTakeBtn">Take photo</button>
+      <button type="button" class="btn btn-ghost photo-btn" id="replacePhotoUploadBtn">Upload</button>
+      <button type="button" class="btn btn-ghost btn-danger" id="replacePhotoRemoveBtn">Remove</button>
+      <input type="file" id="replacePhotoUploadInput" accept="image/*" hidden>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="replacePhotoCancelBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notification -->
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+
+<script src="gdrive-sync.js?v=3"></script>
+<script src="app.js?v=3"></script>
+</body>
+</html>
