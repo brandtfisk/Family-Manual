@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'family-manual-v25';
+const CACHE_VERSION = 'family-manual-v26';
 const ASSETS = [
     './',
     './index.html',
