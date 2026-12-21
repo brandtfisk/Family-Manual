@@ -582,4 +582,3 @@
         getLastError: () => lastSyncError
     };
 })();
-```[cite: 7]
