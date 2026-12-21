@@ -133,14 +133,15 @@
 
 </div>
 
-<script src="gdrive-sync.js?v=2"></script>
-<script src="home.js?v=2" defer></script>
+<script src="gdrive-sync.js?v=3"></script>
+<script src="home.js?v=3" defer></script>
 <script>
   (function () {
     const gate = document.getElementById('vaultLockGate');
     const shell = document.getElementById('appShell');
     const gateBtn = document.getElementById('vaultGateSignInBtn');
     const statusEl = document.getElementById('vaultLockStatus');
+    let authSubscribed = false;
 
     function syncLockState() {
       const signedIn = Boolean(window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn());
@@ -150,12 +151,16 @@
     }
 
     function waitForDrive(timeoutMs = 5000) {
-      if (window.FamilyManualDrive) return Promise.resolve(window.FamilyManualDrive);
+      if (window.FamilyManualDrive) {
+        attachAuthListener(window.FamilyManualDrive);
+        return Promise.resolve(window.FamilyManualDrive);
+      }
       return new Promise((resolve, reject) => {
         const start = Date.now();
         const timer = setInterval(() => {
           if (window.FamilyManualDrive) {
             clearInterval(timer);
+            attachAuthListener(window.FamilyManualDrive);
             resolve(window.FamilyManualDrive);
           } else if (Date.now() - start > timeoutMs) {
             clearInterval(timer);
@@ -165,7 +170,18 @@
       });
     }
 
+    function attachAuthListener(drive) {
+      if (authSubscribed || !drive || typeof drive.onAuthChange !== 'function') return;
+      authSubscribed = true;
+      drive.onAuthChange((signedIn) => {
+        document.documentElement.classList.toggle('vault-locked', !signedIn);
+        if (gate) gate.hidden = signedIn;
+        if (shell) shell.hidden = !signedIn;
+      });
+    }
+
     syncLockState();
+    waitForDrive(2000).then(syncLockState).catch(() => {});
 
     if (gateBtn) {
       gateBtn.addEventListener('click', async () => {
@@ -177,13 +193,18 @@
             throw new Error('Google sign-in SDK blocked or still loading. Disable blockers and retry.');
           }
           await drive.signIn('consent');
+          if (statusEl) statusEl.textContent = 'Syncing with Family Manual Vault…';
           if (typeof drive.syncVault === 'function') {
             await drive.syncVault();
           }
           syncLockState();
-          window.location.reload();
+          // Dispatch storage/init-friendly reload only after sync succeeded
+          window.location.replace(window.location.pathname + window.location.search);
         } catch (err) {
-          if (statusEl) statusEl.textContent = (err && err.message) || 'Sign-in failed. Try again.';
+          syncLockState();
+          if (statusEl) {
+            statusEl.textContent = (err && err.message) || 'Sign-in or vault sync failed. Try again.';
+          }
         } finally {
           gateBtn.disabled = false;
         }
