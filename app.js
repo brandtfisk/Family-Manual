@@ -1870,9 +1870,11 @@ function init() {
         }
     }
 
-    /* Stop & save + explicit Vault media backup check */
-    $('recStopBtn').addEventListener('click', async () => {
-        if (recorder.getState() === 'idle') return;
+    /* Stop & save + blocking immediate Vault upload */
+    const stopBtn = $('recStopBtn');
+    stopBtn.addEventListener('click', async () => {
+        if (recorder.getState() === 'idle' || stopBtn.disabled) return;
+        stopBtn.disabled = true;
         try {
             const transcript = _recTranscribeOn ? transcriber.stop() : '';
             const { blob, mimeType, durationMs } = await recorder.stop();
@@ -1904,30 +1906,36 @@ function init() {
                 photoBlobId
             });
 
+            const drive = window.FamilyManualDrive;
+            if (!drive) {
+                throw new Error('Vault sync module is not loaded.');
+            }
+            if (!drive.isSignedIn()) {
+                showToast('Signing in to Family Manual Vault…', 4000);
+                await drive.signIn('consent');
+            }
+
+            showToast('Uploading to Family Manual Vault…', 7000);
+            const uploadedRec = await drive.uploadRecordingMedia(savedRec, { requireAuth: true });
+            const pushedIndex = await drive.pushIndex();
+            const syncedRec = (pushedIndex && Array.isArray(pushedIndex.recordings)
+                ? pushedIndex.recordings.find(r => r.id === savedRec.id)
+                : null) || uploadedRec;
+
+            store.updateRecording(savedRec.id, {
+                driveMediaFileId: syncedRec.driveMediaFileId || savedRec.driveMediaFileId || null,
+                drivePhotoFileId: syncedRec.drivePhotoFileId || savedRec.drivePhotoFileId || null
+            });
+
             recModal.hidden = true;
             recVideo.srcObject = null;
             recTranscript.textContent = '';
-
-            if (window.FamilyManualDrive && savedRec) {
-                if (window.FamilyManualDrive.isSignedIn()) {
-                    try {
-                        await window.FamilyManualDrive.uploadRecordingMedia(savedRec, { requireAuth: true });
-                        await window.FamilyManualDrive.pushIndex();
-                        showToast('Saved & backed up to Vault.');
-                    } catch (driveErr) {
-                        console.warn('[storypot] Drive media upload failed:', driveErr);
-                        showToast('Saved locally — tap "Sign in with Google" to back up media to Vault.', 4500);
-                    }
-                } else {
-                    showToast('Saved locally — sign in with Google to back up to Vault.', 4500);
-                }
-            } else {
-                showToast('Saved to the pot.');
-            }
+            showToast('Saved & uploaded to Family Manual Vault.');
         } catch (err) {
-            console.error('Save failed:', err);
-            showToast('Save failed.', 3000);
-            closeRecordingFlow();
+            console.error('[storypot] Immediate Vault save failed:', err);
+            showToast(`Vault upload failed: ${err.message || err}. Kept on this device — retry.`, 6000);
+        } finally {
+            stopBtn.disabled = false;
         }
     });
 
@@ -2564,22 +2572,28 @@ function init() {
                 try { await archive.deleteBlob(rec.photoBlobId); } catch {}
             }
             const updatedRec = store.updateRecording(rec.id, { photoBlobId, drivePhotoFileId: null });
-            if (window.FamilyManualDrive && updatedRec) {
-                if (window.FamilyManualDrive.isSignedIn()) {
-                    try {
-                        await window.FamilyManualDrive.uploadRecordingMedia(updatedRec, { requireAuth: true });
-                        await window.FamilyManualDrive.pushIndex();
-                    } catch (err) {
-                        console.warn('[storypot] Drive photo upload failed:', err);
-                    }
+            const drive = window.FamilyManualDrive;
+            if (drive && updatedRec) {
+                if (!drive.isSignedIn()) {
+                    await drive.signIn('consent');
                 }
+                const uploadedRec = await drive.uploadRecordingMedia(updatedRec, { requireAuth: true });
+                const pushedIndex = await drive.pushIndex();
+                const syncedRec = (pushedIndex && Array.isArray(pushedIndex.recordings)
+                    ? pushedIndex.recordings.find(r => r.id === updatedRec.id)
+                    : null) || uploadedRec;
+                store.updateRecording(updatedRec.id, {
+                    drivePhotoFileId: syncedRec.drivePhotoFileId || uploadedRec.drivePhotoFileId || null
+                });
             }
-            showToast('Photo updated.');
+            showToast('Photo updated & uploaded to Vault.');
             _closeReplacePhotoModal();
             openDetailModal(rec.id);
         } catch (err) {
-            console.warn('[storypot] Replace photo failed:', err);
-            showToast('Could not update photo.');
+            console.warn('[storypot] Replace photo Vault upload failed:', err);
+            showToast(`Photo saved locally; Vault upload failed: ${err.message || err}`, 5000);
+            _closeReplacePhotoModal();
+            openDetailModal(rec.id);
         }
     }
 
@@ -2630,6 +2644,9 @@ function init() {
                 try { await archive.deleteBlob(rec.photoBlobId); } catch {}
             }
             store.updateRecording(rec.id, { photoBlobId: null, drivePhotoFileId: null });
+            if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn()) {
+                await window.FamilyManualDrive.pushIndex();
+            }
             showToast('Photo removed.');
             _closeReplacePhotoModal();
             openDetailModal(rec.id);
@@ -2783,3 +2800,9 @@ if (document.readyState === 'loading') {
 } else {
     init();
 }
+```[cite: 5, 7]
+
+What this changes for your commit description:
+- Locks `recStopBtn` against double-clicks and blocks closing the recorder modal until Google sign-in (if needed), `uploadRecordingMedia()`, and `pushIndex()` complete[cite: 5, 7].
+- Persists the returned `driveMediaFileId` and `drivePhotoFileId` back into `store.updateRecording()` and surfaces explicit upload errors instead of silently falling back to a local-only toast[cite: 5, 7].
+- Updates `_saveReplacementPhoto()` to require auth, await Vault media + index upload, sync `drivePhotoFileId`, and push the index on photo removal[cite: 5, 7].
