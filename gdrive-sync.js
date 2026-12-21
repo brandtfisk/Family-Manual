@@ -478,7 +478,8 @@
             localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
             localData.updatedAt = Date.now();
             writeLocalMetadata(localData);
-            return uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
+            await uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
+            return localData;
         });
     }
 
@@ -581,3 +582,4 @@
         getLastError: () => lastSyncError
     };
 })();
+```[cite: 7]
