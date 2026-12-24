@@ -977,7 +977,11 @@ function init() {
     function getDrive() {
         const d = window.FamilyManualDrive;
         if (!d) return null;
-        if (typeof d.uploadRecordingMedia !== 'function' || typeof d.pushIndex !== 'function') {
+        if (
+            typeof d.uploadRecordingMedia !== 'function' ||
+            typeof d.pushIndex !== 'function' ||
+            typeof d.moveRecordingToDeleted !== 'function'
+        ) {
             return null;
         }
         return d;
@@ -2124,13 +2128,40 @@ function init() {
 
     $('detailDeleteBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
-        if (!confirm("Delete this recording? Can't undo.")) return;
+        if (!confirm("Delete this recording? It will be moved to the Vault's Deleted folder.")) return;
         const rec = store.getRecordingById(_currentDetailRecId);
+        let movedInVault = false;
+        let vaultError = null;
+
+        const drive = getDrive();
+        if (rec && drive && drive.isSignedIn()) {
+            try {
+                await drive.moveRecordingToDeleted(rec);
+                movedInVault = true;
+            } catch (err) {
+                vaultError = err;
+                console.warn('[storypot] Move to Deleted folder failed:', err);
+            }
+        }
+
         if (rec && rec.blobId) { try { await archive.deleteBlob(rec.blobId); } catch {} }
         if (rec && rec.photoBlobId) { try { await archive.deleteBlob(rec.photoBlobId); } catch {} }
         store.removeRecording(_currentDetailRecId);
+
+        if (drive && drive.isSignedIn()) {
+            try { await drive.pushIndex(); } catch (err) {
+                console.warn('[storypot] Index push after delete failed:', err);
+            }
+        }
+
         closeDetailModal();
-        showToast('Removed.');
+        if (movedInVault) {
+            showToast('Removed & moved to Vault Deleted folder.');
+        } else if (vaultError) {
+            showToast(`Removed locally; Vault move failed (${vaultError.message || vaultError}).`, 5000);
+        } else {
+            showToast('Removed locally.');
+        }
     });
 
     $('detailEditBtn').addEventListener('click', () => {
