@@ -134,7 +134,7 @@
 </div>
 
 <script src="gdrive-sync.js?v=3"></script>
-<script src="home.js?v=3" defer></script>
+<script src="home.js?v=3"></script>
 <script>
   (function () {
     const gate = document.getElementById('vaultLockGate');
@@ -181,7 +181,17 @@
     }
 
     syncLockState();
-    waitForDrive(2000).then(syncLockState).catch(() => {});
+    waitForDrive(2000).then(async (drive) => {
+      syncLockState();
+      if (drive.isSignedIn() && typeof drive.syncVault === 'function') {
+        try {
+          await drive.syncVault();
+          if (typeof window.FamilyManualHomeRender === 'function') {
+            window.FamilyManualHomeRender();
+          }
+        } catch {}
+      }
+    }).catch(() => {});
 
     if (gateBtn) {
       gateBtn.addEventListener('click', async () => {
@@ -198,8 +208,9 @@
             await drive.syncVault();
           }
           syncLockState();
-          // Dispatch storage/init-friendly reload only after sync succeeded
-          window.location.replace(window.location.pathname + window.location.search);
+          if (typeof window.FamilyManualHomeRender === 'function') {
+            window.FamilyManualHomeRender();
+          }
         } catch (err) {
           syncLockState();
           if (statusEl) {
