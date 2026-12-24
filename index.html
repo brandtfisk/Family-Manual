@@ -74,6 +74,24 @@
     opacity: 0.6;
     cursor: wait;
   }
+  .vault-topbar-btn {
+    font-family: ui-monospace, 'JetBrains Mono', monospace;
+    font-weight: 500;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #2A2A2A;
+    background: #161616;
+    color: #A8A8A8;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .vault-topbar-btn:hover {
+    color: #7C8FFF;
+    border-color: #7C8FFF;
+  }
 </style>
 </head>
 <body class="vault-locked">
@@ -97,7 +115,7 @@
       </div>
 
       <div class="hero-topbar-right">
-        <button type="button" id="googleSignInBtn" class="mode-toggle-btn" aria-live="polite">
+        <button type="button" id="googleSignInBtn" class="vault-topbar-btn" aria-live="polite">
           Sign in with Google
         </button>
         <span class="hero-version">v.1</span>
@@ -142,6 +160,7 @@
     const gateBtn = document.getElementById('vaultGateSignInBtn');
     const statusEl = document.getElementById('vaultLockStatus');
     let authSubscribed = false;
+    let authInFlight = false;
 
     function syncLockState() {
       const signedIn = Boolean(window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn());
@@ -177,6 +196,9 @@
         document.documentElement.classList.toggle('vault-locked', !signedIn);
         if (gate) gate.hidden = signedIn;
         if (shell) shell.hidden = !signedIn;
+        if (signedIn && typeof window.FamilyManualHomeRender === 'function') {
+          window.FamilyManualHomeRender();
+        }
       });
     }
 
@@ -195,6 +217,8 @@
 
     if (gateBtn) {
       gateBtn.addEventListener('click', async () => {
+        if (authInFlight) return;
+        authInFlight = true;
         gateBtn.disabled = true;
         if (statusEl) statusEl.textContent = 'Connecting to Google sign-in…';
         try {
@@ -217,6 +241,7 @@
             statusEl.textContent = (err && err.message) || 'Sign-in or vault sync failed. Try again.';
           }
         } finally {
+          authInFlight = false;
           gateBtn.disabled = false;
         }
       });
