@@ -15,6 +15,7 @@
     const KEY_PEOPLE = 'storypot-dark.family.people.v1';
     const KEY_CATEGORIES = 'storypot-dark.family.categories.v1';
     const KEY_RECORDINGS = 'storypot-dark.family.recordings.v1';
+    const UPDATED_AT_KEY = 'storypot-dark.family.updatedAt';
     const DB_NAME = 'storypot-dark.archive';
     const STORE_NAME = 'media';
     const DB_VERSION = 1;
@@ -144,6 +145,13 @@
                 reject(err);
             }
         });
+    }
+
+    function signOut() {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        clearToken();
+        notifyAuth(false, 'Signed out of Family Manual Vault.');
     }
 
     async function driveFetch(url, options = {}) {
@@ -368,7 +376,7 @@
             people: parse(KEY_PEOPLE, []),
             categories: parse(KEY_CATEGORIES, []),
             recordings: parse(KEY_RECORDINGS, []),
-            updatedAt: Number(localStorage.getItem('storypot-dark.family.updatedAt') || 0)
+            updatedAt: Number(localStorage.getItem(UPDATED_AT_KEY) || 0)
         };
     }
 
@@ -378,7 +386,29 @@
             localStorage.setItem(KEY_CATEGORIES, JSON.stringify(data.categories));
         }
         if (Array.isArray(data.recordings)) localStorage.setItem(KEY_RECORDINGS, JSON.stringify(data.recordings));
-        if (data.updatedAt) localStorage.setItem('storypot-dark.family.updatedAt', String(data.updatedAt));
+        if (data.updatedAt) localStorage.setItem(UPDATED_AT_KEY, String(data.updatedAt));
+    }
+
+    function mergeById(localArr, remoteArr) {
+        const map = new Map();
+        (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => {
+            if (item && item.id) map.set(item.id, { ...item });
+        });
+        (Array.isArray(localArr) ? localArr : []).forEach(item => {
+            if (!item || !item.id) return;
+            const existing = map.get(item.id);
+            if (!existing) {
+                map.set(item.id, { ...item });
+                return;
+            }
+            const localTime = item.updatedAt || item.createdAt || 0;
+            const remoteTime = existing.updatedAt || existing.createdAt || 0;
+            map.set(item.id, localTime >= remoteTime
+                ? { ...existing, ...item }
+                : { ...item, ...existing, blobId: item.blobId || existing.blobId, photoBlobId: item.photoBlobId || existing.photoBlobId }
+            );
+        });
+        return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
 
     async function uploadRecordingMedia(rec, opts = {}) {
@@ -424,6 +454,7 @@
         }
 
         if (changed) {
+            next.vaultSynced = true;
             current.recordings = (current.recordings || []).map(r => (r.id === next.id ? next : r));
             current.updatedAt = Date.now();
             writeLocalMetadata(current);
@@ -476,6 +507,7 @@
             const existing = await findFileInVault(INDEX_FILENAME);
             const localData = readLocalMetadata();
             localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
+            localData.recordings = localData.recordings.map(r => ({ ...r, vaultSynced: true }));
             localData.updatedAt = Date.now();
             writeLocalMetadata(localData);
             await uploadJsonFile(INDEX_FILENAME, localData, existing ? existing.id : null);
@@ -503,6 +535,7 @@
 
             if (!existing) {
                 localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
+                localData.recordings = localData.recordings.map(r => ({ ...r, vaultSynced: true }));
                 localData.updatedAt = Date.now();
                 await uploadJsonFile(INDEX_FILENAME, localData, null);
                 writeLocalMetadata(localData);
@@ -511,28 +544,22 @@
             }
 
             const remoteData = await downloadJsonFile(existing.id);
-            const localCount = (localData.recordings || []).length;
-            const remoteCount = (remoteData.recordings || []).length;
+            const merged = {
+                people: mergeById(localData.people, remoteData.people),
+                categories: (remoteData.categories && remoteData.categories.length) ? remoteData.categories : localData.categories,
+                recordings: mergeById(localData.recordings, remoteData.recordings),
+                updatedAt: Math.max(localData.updatedAt || 0, remoteData.updatedAt || 0)
+            };
 
-            if ((remoteData.updatedAt || 0) >= (localData.updatedAt || 0) || remoteCount > localCount) {
-                const hydratedRecordings = await hydrateRemoteMedia(remoteData.recordings || []);
-                const merged = {
-                    people: remoteData.people || [],
-                    categories: remoteData.categories || [],
-                    recordings: hydratedRecordings,
-                    updatedAt: remoteData.updatedAt || Date.now()
-                };
-                writeLocalMetadata(merged);
-                applyGateUI(true, 'Synced from Vault');
-                return merged;
-            }
+            merged.recordings = await hydrateRemoteMedia(merged.recordings);
+            merged.recordings = await ensureRecordingsUploaded(merged.recordings);
+            merged.recordings = merged.recordings.map(r => ({ ...r, vaultSynced: true }));
+            merged.updatedAt = Date.now();
 
-            localData.recordings = await ensureRecordingsUploaded(localData.recordings || []);
-            localData.updatedAt = Date.now();
-            await uploadJsonFile(INDEX_FILENAME, localData, existing.id);
-            writeLocalMetadata(localData);
-            applyGateUI(true, 'Synced to Vault');
-            return localData;
+            writeLocalMetadata(merged);
+            await uploadJsonFile(INDEX_FILENAME, merged, existing.id);
+            applyGateUI(true, 'Synced · Family Manual Vault');
+            return merged;
         }).catch(err => {
             lastSyncError = err.message;
             console.warn('[gdrive-sync] Sync error:', err);
@@ -556,8 +583,10 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         const signInBtn = document.getElementById('googleSignInBtn');
-        if (signInBtn) {
+        if (signInBtn && !signInBtn.dataset.vaultBound) {
+            signInBtn.dataset.vaultBound = '1';
             signInBtn.addEventListener('click', async () => {
+                signInBtn.disabled = true;
                 try {
                     await signIn('consent');
                     await syncVault();
@@ -565,6 +594,8 @@
                 } catch (err) {
                     console.warn('[gdrive-sync]', err);
                     applyGateUI(false, err.message || 'Sign-in failed');
+                } finally {
+                    signInBtn.disabled = false;
                 }
             });
         }
@@ -572,7 +603,9 @@
 
     window.FamilyManualDrive = {
         signIn,
+        signOut,
         isSignedIn,
+        getTokenExpiresAt: () => tokenExpiresAt,
         pushIndex,
         schedulePushIndex,
         syncVault,
