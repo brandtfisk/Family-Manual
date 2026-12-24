@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════════
-   STORY POT · app.js
+   FAMILY MANUAL · app.js
    Record family recipes, songs, and stories before they're gone.
    Vanilla JS · no libraries · five closure-based factory functions.
    textContent for every user-supplied string (XSS-safe).
@@ -983,6 +983,15 @@ function init() {
         return d;
     }
 
+    function updateDetailAttribution(rec) {
+        if (!rec) return;
+        const person = store.getPersonById(rec.personId);
+        $('flipAttribution').textContent =
+            (person ? `from ${person.name}` : '') +
+            (rec.createdAt ? ` · ${formatDate(rec.createdAt)}` : '') +
+            (rec.vaultSynced ? ' · Vault synced' : ' · Local only');
+    }
+
     async function syncRecordingToVault(rec, { promptSignIn = true } = {}) {
         const drive = getDrive();
         if (!drive) {
@@ -1003,8 +1012,10 @@ function init() {
             : null) || uploadedRec || rec;
 
         const updated = store.updateRecording(rec.id, {
+            driveFolderId: syncedRec.driveFolderId || rec.driveFolderId || null,
             driveMediaFileId: syncedRec.driveMediaFileId || rec.driveMediaFileId || null,
             drivePhotoFileId: syncedRec.drivePhotoFileId || rec.drivePhotoFileId || null,
+            driveTranscriptFileId: syncedRec.driveTranscriptFileId || rec.driveTranscriptFileId || null,
             vaultSynced: true
         });
         return updated || syncedRec;
@@ -2035,10 +2046,7 @@ function init() {
             pill.style.color = isLightOnColor(category.color) ? 'var(--c-paper)' : 'var(--c-ink)';
         }
         $('flipTitle').textContent = rec.title || '(untitled)';
-        $('flipAttribution').textContent =
-            (person ? `from ${person.name}` : '') +
-            (rec.createdAt ? ` · ${formatDate(rec.createdAt)}` : '') +
-            (rec.vaultSynced ? ' · Vault synced' : ' · Local only');
+        updateDetailAttribution(rec);
         $('flipDuration').textContent = formatDuration(rec.durationMs);
         $('flipMode').textContent = rec.mode === 'video' ? 'audio + video' : 'audio';
 
@@ -2135,13 +2143,22 @@ function init() {
     });
     $('editCloseBtn').addEventListener('click', () => { editModal.hidden = true; });
     $('editCancelBtn').addEventListener('click', () => { editModal.hidden = true; });
-    $('editSaveBtn').addEventListener('click', () => {
+    $('editSaveBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const transcript = editTextarea.value;
-        store.updateRecording(_currentDetailRecId, { transcript, vaultSynced: false });
+        const updated = store.updateRecording(_currentDetailRecId, { transcript, vaultSynced: false });
         $('flipTranscript').textContent = transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
+        updateDetailAttribution(updated);
         editModal.hidden = true;
-        showToast('Transcript saved.');
+        if (updated) {
+            try {
+                const synced = await syncRecordingToVault(updated, { promptSignIn: false });
+                updateDetailAttribution(synced);
+                showToast('Transcript saved & synced to Vault.');
+            } catch {
+                showToast('Transcript saved locally; sign in to sync Vault.');
+            }
+        }
     });
 
     [personModal, categoryModal, detailModal, editModal, transcribeDisclosureModal, replacePhotoModal].forEach(m => {
@@ -2231,8 +2248,8 @@ function init() {
         try {
             if (navigator.canShare({ files: [mediaFile] })) {
                 await navigator.share({
-                    title: rec.title || 'Story Pot recording',
-                    text: person ? `from ${person.name}` : 'from Story Pot',
+                    title: rec.title || 'Family Manual recording',
+                    text: person ? `from ${person.name}` : 'from Family Manual',
                     files: [mediaFile]
                 });
                 showToast('Sent.');
@@ -2253,8 +2270,8 @@ function init() {
         const rec = store.getRecordingById(_currentDetailRecId);
         if (!rec) return;
         const person = store.getPersonById(rec.personId);
-        const title = rec.title || 'Story Pot recording';
-        const attribution = person ? `from ${person.name}` : 'from Story Pot';
+        const title = rec.title || 'Family Manual recording';
+        const attribution = person ? `from ${person.name}` : 'from Family Manual';
         const shareText = `${title} — ${attribution}\n${rec.transcript || ''}`.trim();
         if (navigator.share) {
             try {
