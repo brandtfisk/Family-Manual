@@ -73,9 +73,8 @@ body {
   min-width: 0;
 }
 
-/* The book/note logo image. On phones it's 40px so the wordmark + toggle
-   + version all fit comfortably on one row. On wider screens it grows
-   to a more editorial size since there's plenty of room. */
+/* The book/note logo image. On phones it's 40px so the wordmark + version
+   fit comfortably on one row. On wider screens it grows to a more editorial size. */
 #masthead-logo {
   width: 40px;
   height: auto;
@@ -106,58 +105,12 @@ body {
   text-transform: uppercase;
 }
 
-/* ───────────────────────────────────────────────────────
-   MODE TOGGLE — Family Archive / Team Archive
-   Subtle pill-shaped toggle. Active mode is filled indigo.
-   ─────────────────────────────────────────────────────── */
-/* Right side of the topbar: toggle pill on the left of a tiny v.1
-   caption. Both sit on the same line as the wordmark on the left.
-   Horizontal layout means everything stays visible on a phone width. */
 .hero-topbar-right {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
 }
-
-.mode-toggle {
-  display: inline-flex;
-  background: var(--paper-2);
-  border: 1px solid var(--divider);
-  border-radius: 999px;
-  padding: 3px;
-  gap: 2px;
-}
-
-.mode-toggle-btn {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--ink-soft);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.mode-toggle-btn:hover {
-  color: var(--ink);
-}
-
-.mode-toggle-btn--active {
-  background: var(--accent);
-  color: var(--paper);
-}
-
-.mode-toggle-btn--active:hover {
-  color: var(--paper);
-}
-
-
 
 .hero-eyebrow {
   font-family: var(--font-mono);
@@ -531,40 +484,4 @@ body.gallery-open { overflow: hidden; }
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
-}
-
-/* ════════════════════════════════════════════════════════════════
-   TEAM ARCHIVE — LIGHT MODE OVERRIDES (home page only)
-   ─────────────────────────────────────────────────────────────────
-   When the user toggles to Team Archive, home.js adds the class
-   `mode-team` to <body>. The selectors below ONLY apply when that
-   class is present, so Family Archive stays dark and unchanged.
-
-   How this works:
-   The whole stylesheet reads colors from CSS variables like
-   --paper, --ink, --divider, etc. By redefining those variables
-   inside `body.mode-team`, every component on the home page
-   re-skins itself with zero per-component changes. We invert the
-   surface/ink palette (dark surfaces become light, light text
-   becomes dark) and keep the indigo accent (#7C8FFF) untouched
-   for brand consistency across both modes.
-
-   Background choice: cool gray (#F4F6FA) — distinct from Family
-   mode's near-black, with a slight tech feel that suits Team mode.
-   ════════════════════════════════════════════════════════════════ */
-body.mode-team {
-  /* Surfaces: Variant B — Studio Gray (true neutral mid-gray) */
-  --paper:        #D9D9D9;   /* page background */
-  --paper-2:      #E8E8E8;   /* card background */
-  --paper-3:      #CDCDCD;   /* deepest surface (e.g. gallery tile bg) */
-  --divider:      #B8B8B8;   /* hairline borders */
-
-  /* Ink: from near-white to near-black */
-  --ink:          #1A1A1A;   /* primary text */
-  --ink-soft:     #4A4A4A;   /* secondary text */
-  --muted:        #7A7A7A;   /* tertiary text / captions */
-
-  /* Accent stays the same indigo so brand identity carries across modes.
-     --accent, --accent-deep, --accent-soft are intentionally NOT
-     overridden here. */
 }
