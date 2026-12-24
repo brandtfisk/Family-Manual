@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'family-manual-v30';
+const CACHE_VERSION = 'family-manual-v31';
 const ASSETS = [
     './',
     './index.html',
@@ -13,7 +13,8 @@ const ASSETS = [
     './card.html',
     './manifest.json',
     './booknotelogo.png',
-    './booknotelogo2.png'
+    './booknotelogo2.png',
+    './twobookslogo.png'
 ];
 
 self.addEventListener('install', (event) => {
