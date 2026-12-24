@@ -1,7 +1,8 @@
 /* ════════════════════════════════════════════════════════════════
    FAMILY MANUAL — GOOGLE DRIVE SYNC
    Signs in with Google Identity Services and syncs metadata +
-   category-grouped media blobs to "Family Manual Vault".
+   per-entry folders (media, photo, transcript.txt) inside
+   category folders in "Family Manual Vault".
    ════════════════════════════════════════════════════════════════ */
 (function () {
     'use strict';
@@ -35,6 +36,7 @@
     let queueChain = Promise.resolve();
     let lastSyncError = null;
     const folderIdCache = new Map();
+    const uploadInFlight = new Map();
     const authListeners = new Set();
 
     function enqueue(fn) {
@@ -73,6 +75,7 @@
         accessToken = null;
         tokenExpiresAt = 0;
         folderIdCache.clear();
+        uploadInFlight.clear();
         try { sessionStorage.removeItem(TOKEN_STORAGE_KEY); } catch {}
     }
 
@@ -197,6 +200,13 @@
         return categoryId ? pluralizeCategory(categoryId) : 'Uncategorized';
     }
 
+    function buildEntryFolderName(rec, person) {
+        const baseTitle = sanitizeDriveName(rec && rec.title, 'Recording');
+        const personSuffix = person && person.name ? ` - ${sanitizeDriveName(person.name)}` : '';
+        const idSuffix = rec && rec.id ? ` (${String(rec.id).slice(-6)})` : '';
+        return sanitizeDriveName(`${baseTitle}${personSuffix}${idSuffix}`, 'Recording');
+    }
+
     async function findAllFilesInVault(filename, parentId = VAULT_FOLDER_ID) {
         const safeName = String(filename).replace(/'/g, "\\'");
         const q = encodeURIComponent(
@@ -294,10 +304,12 @@
         return res.json();
     }
 
-    async function uploadBlobFile(filename, blob, parentId = VAULT_FOLDER_ID) {
+    async function uploadBlobFile(filename, blob, parentId = VAULT_FOLDER_ID, existingFileId = null) {
         const boundary = 'fm_blob_' + Date.now();
         const mimeType = blob.type || 'application/octet-stream';
-        const metadata = { name: filename, mimeType, parents: [parentId] };
+        const metadata = existingFileId
+            ? { name: filename, mimeType }
+            : { name: filename, mimeType, parents: [parentId] };
 
         const metaPart = new TextEncoder().encode(
             `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
@@ -311,16 +323,29 @@
         body.set(blobBuf, metaPart.length);
         body.set(endPart, metaPart.length + blobBuf.length);
 
-        const res = await driveFetch(
-            'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
-            {
-                method: 'POST',
-                headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-                body
-            }
-        );
+        const url = existingFileId
+            ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart`
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+        const method = existingFileId ? 'PATCH' : 'POST';
+
+        const res = await driveFetch(url, {
+            method,
+            headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+            body
+        });
         if (!res.ok) throw new Error(`Drive media upload failed (${res.status})`);
         return res.json();
+    }
+
+    function buildTranscriptText(rec, person, categoryName) {
+        const lines = [];
+        lines.push(`Title: ${(rec && rec.title) || 'Untitled'}`);
+        if (person && person.name) lines.push(`Person: ${person.name}`);
+        if (categoryName) lines.push(`Category: ${categoryName}`);
+        if (rec && rec.createdAt) lines.push(`Date: ${new Date(rec.createdAt).toISOString()}`);
+        lines.push('');
+        lines.push((rec && rec.transcript && rec.transcript.trim()) || '(No transcript)');
+        return lines.join('\n');
     }
 
     function openMediaDB() {
@@ -405,7 +430,12 @@
             const remoteTime = existing.updatedAt || existing.createdAt || 0;
             map.set(item.id, localTime >= remoteTime
                 ? { ...existing, ...item }
-                : { ...item, ...existing, blobId: item.blobId || existing.blobId, photoBlobId: item.photoBlobId || existing.photoBlobId }
+                : {
+                    ...item,
+                    ...existing,
+                    blobId: item.blobId || existing.blobId,
+                    photoBlobId: item.photoBlobId || existing.photoBlobId
+                }
             );
         });
         return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -418,59 +448,105 @@
             await signIn('');
         }
 
-        const current = readLocalMetadata();
-        const person = (current.people || []).find(p => p.id === rec.personId);
-        const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
-        const categoryFolderId = await getOrCreateSubfolder(categoryFolderName, VAULT_FOLDER_ID);
+        const flightKey = String(rec.id || rec.title || 'rec');
+        if (uploadInFlight.has(flightKey)) {
+            return uploadInFlight.get(flightKey);
+        }
 
-        const baseTitle = sanitizeDriveName(rec.title, 'Recording');
-        const personSuffix = person && person.name ? ` - ${sanitizeDriveName(person.name)}` : '';
-        const mediaBase = `${baseTitle}${personSuffix}`;
+        const task = (async () => {
+            const current = readLocalMetadata();
+            const person = (current.people || []).find(p => p.id === rec.personId);
+            const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
+            const categoryFolderId = await getOrCreateSubfolder(categoryFolderName, VAULT_FOLDER_ID);
 
-        let changed = false;
-        const next = { ...rec };
+            const entryFolderName = buildEntryFolderName(rec, person);
+            const entryFolderId = rec.driveFolderId || await getOrCreateSubfolder(entryFolderName, categoryFolderId);
 
-        if (next.blobId && !next.driveMediaFileId) {
-            const recBlob = await getBlobRecord(next.blobId);
-            if (recBlob && recBlob.blob) {
-                const mime = recBlob.mimeType || recBlob.blob.type || next.mimeType || '';
-                const ext = next.mode === 'audio'
-                    ? (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm')
-                    : (mime.includes('mp4') ? 'mp4' : 'webm');
-                const uploaded = await uploadBlobFile(`${mediaBase}.${ext}`, recBlob.blob, categoryFolderId);
-                next.driveMediaFileId = uploaded.id;
+            const baseTitle = sanitizeDriveName(rec.title, 'Recording');
+            const personSuffix = person && person.name ? ` - ${sanitizeDriveName(person.name)}` : '';
+            const mediaBase = `${baseTitle}${personSuffix}`;
+
+            let changed = !rec.driveFolderId;
+            const next = { ...rec, driveFolderId: entryFolderId };
+            const needsSync = rec.vaultSynced === false;
+
+            if (next.blobId && (!next.driveMediaFileId || needsSync)) {
+                const recBlob = await getBlobRecord(next.blobId);
+                if (recBlob && recBlob.blob) {
+                    const mime = recBlob.mimeType || recBlob.blob.type || next.mimeType || '';
+                    const ext = next.mode === 'audio'
+                        ? (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm')
+                        : (mime.includes('mp4') ? 'mp4' : 'webm');
+                    const uploaded = await uploadBlobFile(
+                        `${mediaBase}.${ext}`,
+                        recBlob.blob,
+                        entryFolderId,
+                        next.driveMediaFileId || null
+                    );
+                    next.driveMediaFileId = uploaded.id;
+                    changed = true;
+                }
+            }
+
+            if (next.photoBlobId && (!next.drivePhotoFileId || needsSync)) {
+                const photoBlob = await getBlobRecord(next.photoBlobId);
+                if (photoBlob && photoBlob.blob) {
+                    const ext = (photoBlob.blob.type || '').includes('png') ? 'png' : 'jpg';
+                    const uploaded = await uploadBlobFile(
+                        `${mediaBase} - photo.${ext}`,
+                        photoBlob.blob,
+                        entryFolderId,
+                        next.drivePhotoFileId || null
+                    );
+                    next.drivePhotoFileId = uploaded.id;
+                    changed = true;
+                }
+            }
+
+            const hasTranscript = Boolean(next.transcript && next.transcript.trim());
+            if (hasTranscript && (!next.driveTranscriptFileId || needsSync)) {
+                const transcriptBlob = new Blob(
+                    [buildTranscriptText(next, person, categoryFolderName)],
+                    { type: 'text/plain; charset=utf-8' }
+                );
+                const uploaded = await uploadBlobFile(
+                    `${mediaBase} - transcript.txt`,
+                    transcriptBlob,
+                    entryFolderId,
+                    next.driveTranscriptFileId || null
+                );
+                next.driveTranscriptFileId = uploaded.id;
                 changed = true;
             }
-        }
 
-        if (next.photoBlobId && !next.drivePhotoFileId) {
-            const photoBlob = await getBlobRecord(next.photoBlobId);
-            if (photoBlob && photoBlob.blob) {
-                const ext = (photoBlob.blob.type || '').includes('png') ? 'png' : 'jpg';
-                const uploaded = await uploadBlobFile(`${mediaBase} - photo.${ext}`, photoBlob.blob, categoryFolderId);
-                next.drivePhotoFileId = uploaded.id;
-                changed = true;
+            if (changed || needsSync) {
+                next.vaultSynced = true;
+                current.recordings = (current.recordings || []).map(r => (r.id === next.id ? next : r));
+                current.updatedAt = Date.now();
+                writeLocalMetadata(current);
             }
-        }
+            return next;
+        })();
 
-        if (changed) {
-            next.vaultSynced = true;
-            current.recordings = (current.recordings || []).map(r => (r.id === next.id ? next : r));
-            current.updatedAt = Date.now();
-            writeLocalMetadata(current);
+        uploadInFlight.set(flightKey, task);
+        try {
+            return await task;
+        } finally {
+            uploadInFlight.delete(flightKey);
         }
-        return next;
     }
 
     async function ensureRecordingsUploaded(recordings) {
         const list = Array.isArray(recordings) ? recordings : [];
         const updated = [];
         for (const rec of list) {
-            if ((rec.blobId && !rec.driveMediaFileId) || (rec.photoBlobId && !rec.drivePhotoFileId)) {
-                updated.push(await uploadRecordingMedia(rec, { requireAuth: true }));
-            } else {
-                updated.push(rec);
-            }
+            const hasTranscript = Boolean(rec.transcript && rec.transcript.trim());
+            const needsUpload =
+                rec.vaultSynced === false ||
+                (rec.blobId && !rec.driveMediaFileId) ||
+                (rec.photoBlobId && !rec.drivePhotoFileId) ||
+                (hasTranscript && !rec.driveTranscriptFileId);
+            updated.push(needsUpload ? await uploadRecordingMedia(rec, { requireAuth: true }) : rec);
         }
         return updated;
     }
