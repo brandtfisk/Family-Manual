@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Story Pot — Card</title>
+<title>Family Manual — Card</title>
 <meta name="theme-color" content="#0A0A0A" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -283,7 +283,7 @@
 <body>
 
 <div class="card-toolbar" id="cardToolbar">
-  <h1>Story Pot Card</h1>
+  <h1>Family Manual Card</h1>
   <div class="card-toolbar-actions">
     <button type="button" class="toolbar-btn" id="cardCloseBtn">Back</button>
     <button type="button" class="toolbar-btn" id="cardPrintBtn">Save as PDF</button>
@@ -310,7 +310,7 @@
 
   <div class="card-footer">
     <span id="cardMeta">—</span>
-    <span class="card-footer-mark">Storypot</span>
+    <span class="card-footer-mark">Family Manual</span>
   </div>
 </article>
 
@@ -351,7 +351,7 @@
         card = JSON.parse(raw);
     } catch (err) {
         document.getElementById('cardTitle').textContent = 'No recording data';
-        document.getElementById('cardTranscript').textContent = 'Open a recording from the recorder, then tap Share Card.';
+        document.getElementById('cardTranscript').textContent = 'Open a recording from the recorder, then tap Card.';
         return;
     }
 
@@ -415,9 +415,6 @@
     });
 
     document.getElementById('cardCloseBtn').addEventListener('click', () => {
-        // Inside an installed PWA there's no tab to close. Navigate back to
-        // the recorder instead. window.history.back() works if the user came
-        // from the recorder; we fall back to direct navigation if not.
         if (window.history.length > 1) {
             window.history.back();
         } else {
@@ -430,9 +427,8 @@
         const shareBtn = document.getElementById('cardShareBtn');
         shareBtn.hidden = false;
         shareBtn.addEventListener('click', async () => {
-            // Build a nicely formatted text share of the card
             const lines = [];
-            lines.push(card.title || 'Story Pot recording');
+            lines.push(card.title || 'Family Manual recording');
             if (card.categoryName) lines.push(`(${card.categoryName})`);
             if (card.personName) {
                 let attribLine = `from ${card.personName}`;
@@ -446,11 +442,9 @@
                 lines.push('(no transcript)');
             }
             lines.push('');
-            lines.push('— shared from Story Pot');
+            lines.push('— shared from Family Manual');
             const shareText = lines.join('\n');
 
-            // Build photo File if the card has a photo. Convert from dataURL → Blob → File.
-            // If photo conversion or file share fails, fall back to text-only share.
             let photoFile = null;
             if (card.photoDataUrl) {
                 try {
@@ -465,9 +459,9 @@
                             ia[i] = byteString.charCodeAt(i);
                         }
                         const blob = new Blob([ab], { type: mime });
-                        const safeName = (card.title || 'storypot')
+                        const safeName = (card.title || 'family-manual')
                             .replace(/[^a-z0-9-_]+/gi, '_')
-                            .slice(0, 40) || 'storypot';
+                            .slice(0, 40) || 'family-manual';
                         const ext = mime.includes('png') ? 'png' : 'jpg';
                         photoFile = new File([blob], `${safeName}.${ext}`, { type: mime });
                     }
@@ -476,32 +470,28 @@
                 }
             }
 
-            // Try sharing with photo attached if we have one and the browser supports it
             if (photoFile && navigator.canShare && navigator.canShare({ files: [photoFile] })) {
                 try {
                     await navigator.share({
-                        title: card.title || 'Story Pot card',
+                        title: card.title || 'Family Manual card',
                         text: shareText,
                         files: [photoFile]
                     });
-                    return; // success
+                    return;
                 } catch (err) {
                     if (err && err.name === 'AbortError') return;
                     console.warn('Card share with photo failed, trying text-only:', err);
-                    // fall through to text-only
                 }
             }
 
-            // Text-only fallback
             try {
                 await navigator.share({
-                    title: card.title || 'Story Pot card',
+                    title: card.title || 'Family Manual card',
                     text: shareText
                 });
             } catch (err) {
                 if (err && err.name === 'AbortError') return;
                 console.warn('Card share failed:', err);
-                // Last-resort fallback — copy to clipboard
                 try {
                     await navigator.clipboard.writeText(shareText);
                     alert('Card copied to clipboard.');
@@ -512,7 +502,6 @@
         });
     }
 
-    /* Clean up the handoff entry so it doesn't linger */
     setTimeout(() => {
         try { sessionStorage.removeItem('storypot-dark.card-handoff'); } catch {}
     }, 1000);
