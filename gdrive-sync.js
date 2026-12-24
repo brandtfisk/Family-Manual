@@ -213,7 +213,7 @@
             `'${parentId}' in parents and name = '${safeName}' and trashed = false`
         );
         const res = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=20`
+            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime)&orderBy=modifiedTime%20desc&pageSize=20&includeItemsFromAllDrives=true&supportsAllDrives=true`
         );
         if (!res.ok) throw new Error(`Drive search failed (${res.status})`);
         const data = await res.json();
@@ -225,26 +225,31 @@
         return files[0] || null;
     }
 
+    async function findSubfolderId(folderName, parentId = VAULT_FOLDER_ID) {
+        const safeName = sanitizeDriveName(folderName, 'Uncategorized');
+        const q = encodeURIComponent(
+            `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and name = '${safeName.replace(/'/g, "\\'")}' and trashed = false`
+        );
+        const searchRes = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1&includeItemsFromAllDrives=true&supportsAllDrives=true`
+        );
+        if (!searchRes.ok) throw new Error(`Folder search failed (${searchRes.status})`);
+        const searchData = await searchRes.json();
+        return (searchData.files && searchData.files[0]) ? searchData.files[0].id : null;
+    }
+
     async function getOrCreateSubfolder(folderName, parentId = VAULT_FOLDER_ID) {
         const safeName = sanitizeDriveName(folderName, 'Uncategorized');
         const cacheKey = `${parentId}:${safeName.toLowerCase()}`;
         if (folderIdCache.has(cacheKey)) return folderIdCache.get(cacheKey);
 
-        const q = encodeURIComponent(
-            `'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and name = '${safeName.replace(/'/g, "\\'")}' and trashed = false`
-        );
-        const searchRes = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`
-        );
-        if (!searchRes.ok) throw new Error(`Folder search failed (${searchRes.status})`);
-        const searchData = await searchRes.json();
-        if (searchData.files && searchData.files[0]) {
-            const id = searchData.files[0].id;
-            folderIdCache.set(cacheKey, id);
-            return id;
+        const existingId = await findSubfolderId(safeName, parentId);
+        if (existingId) {
+            folderIdCache.set(cacheKey, existingId);
+            return existingId;
         }
 
-        const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
+        const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json; charset=UTF-8' },
             body: JSON.stringify({
@@ -262,7 +267,7 @@
     async function moveDriveFileToFolder(fileId, targetParentId) {
         if (!fileId || !targetParentId) return null;
         const metaRes = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,parents`
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,parents&supportsAllDrives=true`
         );
         if (!metaRes.ok) throw new Error(`Drive item lookup failed (${metaRes.status})`);
         const meta = await metaRes.json();
@@ -271,14 +276,18 @@
             return meta;
         }
 
-        const params = new URLSearchParams({ addParents: targetParentId });
+        const params = new URLSearchParams({
+            addParents: targetParentId,
+            fields: 'id,parents',
+            supportsAllDrives: 'true'
+        });
         const removeParents = currentParents.filter(p => p && p !== targetParentId);
         if (removeParents.length > 0) {
             params.set('removeParents', removeParents.join(','));
         }
 
         const patchRes = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}&fields=id,parents`,
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}`,
             { method: 'PATCH' }
         );
         if (!patchRes.ok) throw new Error(`Drive move failed (${patchRes.status})`);
@@ -286,21 +295,33 @@
     }
 
     async function moveRecordingToDeleted(rec) {
-        if (!rec) return null;
+        if (!rec) throw new Error('Missing recording metadata.');
         if (!isSignedIn()) {
             await signIn('');
         }
 
         const deletedFolderId = await getOrCreateSubfolder('Deleted', VAULT_FOLDER_ID);
 
-        if (rec.driveFolderId) {
-            await moveDriveFileToFolder(rec.driveFolderId, deletedFolderId);
+        let targetFolderId = rec.driveFolderId || null;
+        if (!targetFolderId) {
+            const current = readLocalMetadata();
+            const person = (current.people || []).find(p => p.id === rec.personId);
+            const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
+            const categoryFolderId = await findSubfolderId(categoryFolderName, VAULT_FOLDER_ID);
+            if (categoryFolderId) {
+                const entryFolderName = buildEntryFolderName(rec, person);
+                targetFolderId = await findSubfolderId(entryFolderName, categoryFolderId);
+            }
+        }
+
+        if (targetFolderId) {
+            await moveDriveFileToFolder(targetFolderId, deletedFolderId);
             for (const key of Array.from(folderIdCache.keys())) {
-                if (folderIdCache.get(key) === rec.driveFolderId) {
+                if (folderIdCache.get(key) === targetFolderId) {
                     folderIdCache.delete(key);
                 }
             }
-            return { movedFolderId: rec.driveFolderId, deletedFolderId };
+            return { movedFolderId: targetFolderId, deletedFolderId };
         }
 
         const fallbackIds = [
@@ -311,19 +332,19 @@
 
         const movedIds = [];
         for (const fileId of fallbackIds) {
-            try {
-                await moveDriveFileToFolder(fileId, deletedFolderId);
-                movedIds.push(fileId);
-            } catch (err) {
-                console.warn('[gdrive-sync] Fallback move failed for file', fileId, err);
-            }
+            await moveDriveFileToFolder(fileId, deletedFolderId);
+            movedIds.push(fileId);
+        }
+
+        if (movedIds.length === 0) {
+            throw new Error('No matching Vault folder or files found for this entry.');
         }
         return { movedFileIds: movedIds, deletedFolderId };
     }
 
     async function downloadJsonFile(fileId) {
         const res = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
         );
         if (!res.ok) throw new Error(`Drive download failed (${res.status})`);
         return res.json();
@@ -331,7 +352,7 @@
 
     async function downloadBlobFile(fileId) {
         const res = await driveFetch(
-            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`
         );
         if (!res.ok) throw new Error(`Drive media download failed (${res.status})`);
         return res.blob();
@@ -353,8 +374,8 @@
             `--${boundary}--`;
 
         const url = existingFileId
-            ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart`
-            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+            ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart&supportsAllDrives=true`
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true';
         const method = existingFileId ? 'PATCH' : 'POST';
 
         const res = await driveFetch(url, {
@@ -386,8 +407,8 @@
         body.set(endPart, metaPart.length + blobBuf.length);
 
         const url = existingFileId
-            ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart`
-            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
+            ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=multipart&supportsAllDrives=true`
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true';
         const method = existingFileId ? 'PATCH' : 'POST';
 
         const res = await driveFetch(url, {
