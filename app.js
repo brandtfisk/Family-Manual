@@ -475,8 +475,10 @@ function createPersonStore() {
                 durationMs: rec.durationMs || 0,
                 transcript: String(rec.transcript || ''),
                 photoBlobId: rec.photoBlobId || null,
+                driveFolderId: rec.driveFolderId || null,
                 driveMediaFileId: rec.driveMediaFileId || null,
                 drivePhotoFileId: rec.drivePhotoFileId || null,
+                driveTranscriptFileId: rec.driveTranscriptFileId || null,
                 vaultSynced: Boolean(rec.vaultSynced),
                 createdAt: Date.now()
             };
@@ -1010,6 +1012,14 @@ function init() {
         }
         showToast('Uploading to Family Manual Vault…', 7000);
         const uploadedRec = await drive.uploadRecordingMedia(rec, { requireAuth: true });
+        if (uploadedRec) {
+            store.updateRecording(rec.id, {
+                driveFolderId: uploadedRec.driveFolderId || rec.driveFolderId || null,
+                driveMediaFileId: uploadedRec.driveMediaFileId || rec.driveMediaFileId || null,
+                drivePhotoFileId: uploadedRec.drivePhotoFileId || rec.drivePhotoFileId || null,
+                driveTranscriptFileId: uploadedRec.driveTranscriptFileId || rec.driveTranscriptFileId || null
+            });
+        }
         const pushedIndex = await drive.pushIndex();
         const syncedRec = (pushedIndex && Array.isArray(pushedIndex.recordings)
             ? pushedIndex.recordings.find(r => r.id === rec.id)
@@ -2136,8 +2146,8 @@ function init() {
         const drive = getDrive();
         if (rec && drive && drive.isSignedIn()) {
             try {
-                await drive.moveRecordingToDeleted(rec);
-                movedInVault = true;
+                const res = await drive.moveRecordingToDeleted(rec);
+                movedInVault = Boolean(res && (res.movedFolderId || (res.movedFileIds && res.movedFileIds.length > 0)));
             } catch (err) {
                 vaultError = err;
                 console.warn('[storypot] Move to Deleted folder failed:', err);
