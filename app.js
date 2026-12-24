@@ -36,8 +36,8 @@
     }
 
     function applyMode() {
-        const mode = getMode();
-        const labels = LABELS[mode] || LABELS.family;
+        getMode();
+        const labels = LABELS.family;
 
         document.querySelectorAll('[data-mode-label]').forEach(el => {
             const key = el.getAttribute('data-mode-label');
@@ -48,10 +48,7 @@
         if (logo) logo.src = labels.logo;
 
         document.querySelectorAll('.mode-toggle, .mode-toggle-btn').forEach(el => {
-            if (el.classList.contains('mode-toggle')) {
-                el.hidden = true;
-                el.style.display = 'none';
-            } else if (el.getAttribute('data-mode') === 'team') {
+            if (el.classList.contains('mode-toggle') || el.getAttribute('data-mode') === 'team') {
                 el.hidden = true;
                 el.style.display = 'none';
             } else {
@@ -77,9 +74,7 @@
 
 /* ─────────────────────────────────────────────────────────────
    LANGUAGES — for transcription dropdown.
-   60+ languages grouped by family. Each group becomes an
-   <optgroup> with a bold non-selectable header in the dropdown.
-   Codes are BCP 47 (what Web Speech API expects).
+   BCP 47 codes grouped by family for Web Speech API.
    ──────────────────────────────────────────────────────────── */
 
 const LANGUAGE_GROUPS = [
@@ -317,7 +312,7 @@ function createArchive() {
                 try {
                     const est = await navigator.storage.estimate();
                     return { usage: est.usage || 0, quota: est.quota || 0 };
-                } catch (e) {
+                } catch {
                     return { usage: 0, quota: 0 };
                 }
             }
@@ -343,7 +338,7 @@ function createPersonStore() {
             const raw = localStorage.getItem(key);
             if (!raw) return fallback;
             return JSON.parse(raw);
-        } catch (e) {
+        } catch {
             return fallback;
         }
     }
@@ -352,7 +347,7 @@ function createPersonStore() {
         try {
             localStorage.setItem(key, JSON.stringify(val));
             return true;
-        } catch (e) {
+        } catch {
             return false;
         }
     }
@@ -416,7 +411,7 @@ function createPersonStore() {
                 id: _generateId(),
                 name: String(person.name || '').trim(),
                 relation: String(person.relation || '').trim(),
-                color: person.color || '#FF4D14',
+                color: person.color || '#7C8FFF',
                 createdAt: Date.now()
             };
             _people.push(p);
@@ -455,7 +450,7 @@ function createPersonStore() {
             const c = {
                 id: _generateId(),
                 name: String(cat.name || '').trim(),
-                color: cat.color || '#7A1FBF',
+                color: cat.color || '#7C8FFF',
                 isDefault: false
             };
             _categories.push(c);
@@ -480,6 +475,9 @@ function createPersonStore() {
                 durationMs: rec.durationMs || 0,
                 transcript: String(rec.transcript || ''),
                 photoBlobId: rec.photoBlobId || null,
+                driveMediaFileId: rec.driveMediaFileId || null,
+                drivePhotoFileId: rec.drivePhotoFileId || null,
+                vaultSynced: Boolean(rec.vaultSynced),
                 createdAt: Date.now()
             };
             _recordings.unshift(r);
@@ -543,30 +541,23 @@ function createMediaRecorder() {
     let _waveRafId  = null;
 
     function _pickMimeType(mode) {
-        if (mode === 'video') {
-            const candidates = [
+        if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+        const candidates = mode === 'video'
+            ? [
                 'video/webm;codecs=vp9,opus',
                 'video/webm;codecs=vp8,opus',
                 'video/webm',
                 'video/mp4;codecs=h264,aac',
                 'video/mp4'
-            ];
-            for (const t of candidates) {
-                if (MediaRecorder.isTypeSupported(t)) return t;
-            }
-        } else {
-            const candidates = [
+            ]
+            : [
                 'audio/webm;codecs=opus',
                 'audio/webm',
                 'audio/mp4',
                 'audio/mpeg',
                 'audio/ogg'
             ];
-            for (const t of candidates) {
-                if (MediaRecorder.isTypeSupported(t)) return t;
-            }
-        }
-        return '';
+        return candidates.find(t => MediaRecorder.isTypeSupported(t)) || '';
     }
 
     function _startWaveLoop() {
@@ -578,8 +569,7 @@ function createMediaRecorder() {
             let sum = 0;
             const len = Math.min(32, data.length);
             for (let i = 0; i < len; i++) sum += data[i];
-            const avg = sum / len / 255;
-            _waveCallback(avg);
+            _waveCallback(sum / len / 255);
             _waveRafId = requestAnimationFrame(tick);
         };
         tick();
@@ -592,7 +582,7 @@ function createMediaRecorder() {
             _waveCallback = onWave || null;
             _chunks = [];
 
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
                 throw new Error('Recording not supported in this browser.');
             }
             const constraints = _mode === 'video'
@@ -602,7 +592,7 @@ function createMediaRecorder() {
             try {
                 _stream = await navigator.mediaDevices.getUserMedia(constraints);
             } catch (err) {
-                if (_mode === 'video' && err.name === 'OverconstrainedError') {
+                if (_mode === 'video' && err && err.name === 'OverconstrainedError') {
                     _stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
                 } else {
                     throw err;
@@ -618,7 +608,7 @@ function createMediaRecorder() {
             const opts = mimeType ? { mimeType } : {};
             try {
                 _recorder = new MediaRecorder(_stream, opts);
-            } catch (err) {
+            } catch {
                 _recorder = new MediaRecorder(_stream);
             }
 
@@ -654,7 +644,7 @@ function createMediaRecorder() {
                 _pauseStart = Date.now();
                 _state = 'paused';
                 if (_waveRafId) cancelAnimationFrame(_waveRafId);
-            } catch (e) {}
+            } catch {}
         },
 
         resume() {
@@ -664,7 +654,7 @@ function createMediaRecorder() {
                 _pausedTime += Date.now() - _pauseStart;
                 _state = 'recording';
                 _startWaveLoop();
-            } catch (e) {}
+            } catch {}
         },
 
         stop() {
@@ -673,19 +663,23 @@ function createMediaRecorder() {
                     reject(new Error('Not currently recording'));
                     return;
                 }
-                _recorder.onstop = () => {
-                    const mimeType = _recorder.mimeType || _pickMimeType(_mode) || 'audio/webm';
-                    const blob = new Blob(_chunks, { type: mimeType });
-                    const durationMs = Date.now() - _startTime - _pausedTime;
+                const rec = _recorder;
+                const chunksSnapshot = _chunks.slice();
+                const modeSnapshot = _mode;
+                const durationMs = Math.max(0, Date.now() - _startTime - _pausedTime - (_state === 'paused' ? Date.now() - _pauseStart : 0));
+
+                rec.onstop = () => {
+                    const mimeType = rec.mimeType || _pickMimeType(modeSnapshot) || (modeSnapshot === 'video' ? 'video/webm' : 'audio/webm');
+                    const blob = new Blob(chunksSnapshot.length ? chunksSnapshot : _chunks, { type: mimeType });
                     this._cleanup();
                     resolve({ blob, mimeType, durationMs });
                 };
-                _recorder.onerror = (err) => {
+                rec.onerror = (err) => {
                     this._cleanup();
                     reject(err);
                 };
                 try {
-                    _recorder.stop();
+                    rec.stop();
                     _state = 'stopped';
                 } catch (err) {
                     this._cleanup();
@@ -721,7 +715,7 @@ function createMediaRecorder() {
         getElapsedMs: () => {
             if (_state === 'idle' || _state === 'stopped') return 0;
             const pauseAdjustment = _state === 'paused' ? Date.now() - _pauseStart : 0;
-            return Date.now() - _startTime - _pausedTime - pauseAdjustment;
+            return Math.max(0, Date.now() - _startTime - _pausedTime - pauseAdjustment);
         }
     };
 }
@@ -736,6 +730,7 @@ function createTranscriber() {
     let _interim = '';
     let _final = '';
     let _onUpdate = null;
+    let _shouldRestart = false;
 
     function isSupported() {
         return !!SR;
@@ -748,6 +743,7 @@ function createTranscriber() {
             _final = '';
             _interim = '';
             _onUpdate = onUpdate || null;
+            _shouldRestart = true;
 
             _rec = new SR();
             _rec.continuous = true;
@@ -769,20 +765,27 @@ function createTranscriber() {
             };
 
             _rec.onerror = (e) => {
-                console.warn('SpeechRecognition error:', e.error);
+                console.warn('SpeechRecognition error:', e && e.error);
+                if (e && (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture')) {
+                    _shouldRestart = false;
+                }
             };
 
             _rec.onend = () => {
-                if (_rec) {
+                if (_rec && _shouldRestart) {
                     try { _rec.start(); } catch {}
                 }
             };
 
             try {
                 _rec.start();
-            } catch (e) {}
+            } catch (e) {
+                _shouldRestart = false;
+                throw e;
+            }
         },
         stop() {
+            _shouldRestart = false;
             const result = (_final + _interim).trim();
             if (_rec) {
                 _rec.onend = null;
@@ -879,16 +882,21 @@ function isLightOnColor(hex) {
    TOAST
    ──────────────────────────────────────────────────────────── */
 
+let _toastHideTimer = null;
+let _toastClearTimer = null;
+
 function showToast(message, ms = 2400) {
     const toast = document.getElementById('toast');
     if (!toast) return;
+    if (_toastHideTimer) clearTimeout(_toastHideTimer);
+    if (_toastClearTimer) clearTimeout(_toastClearTimer);
     toast.textContent = message;
     toast.hidden = false;
     void toast.offsetWidth;
     toast.classList.add('show');
-    setTimeout(() => {
+    _toastHideTimer = setTimeout(() => {
         toast.classList.remove('show');
-        setTimeout(() => { toast.hidden = true; }, 350);
+        _toastClearTimer = setTimeout(() => { toast.hidden = true; }, 350);
     }, ms);
 }
 
@@ -905,27 +913,102 @@ function init() {
 
     const $ = (id) => document.getElementById(id);
 
-    const peopleRow      = $('peopleRow');
-    const recordingsList = $('recordingsList');
-    const recordingsCount= $('recordingsCount');
-    const emptyState     = $('emptyState');
-    const searchInput    = $('searchInput');
-    const searchClear    = $('searchClear');
-
-    const fabBtn         = $('fabBtn');
+    const peopleRow       = $('peopleRow');
+    const recordingsList  = $('recordingsList');
+    const recordingsCount = $('recordingsCount');
+    const emptyState      = $('emptyState');
+    const searchInput     = $('searchInput');
+    const searchClear     = $('searchClear');
+    const fabBtn          = $('fabBtn');
 
     let _selectedCategoryFilter = 'all';
     let _selectedPersonFilter   = null;
     let _searchQuery            = '';
 
-    let _recPersonId   = null;
-    let _recCategoryId = 'recipe';
-    let _recMode       = 'audio';
+    let _recPersonId     = null;
+    let _recCategoryId   = 'recipe';
+    let _recMode         = 'audio';
     let _recTranscribeOn = true;
-    let _recTimerHandle = null;
-    let _recWaveBars   = null;
-    let _recPhotoBlob  = null;
-    let _cameraStream  = null;
+    let _recTimerHandle  = null;
+    let _recWaveBars     = null;
+    let _recPhotoBlob    = null;
+    let _cameraStream    = null;
+    let _replaceModeActive = false;
+    let _editingPersonId = null;
+    let _duplicateContext = null;
+
+    const personModal = $('personModal');
+    const personForm  = $('personForm');
+    const swatchRow   = $('swatchRow');
+    const personNameHint = $('personNameHint');
+
+    const categoryModal = $('categoryModal');
+    const categoryForm  = $('categoryForm');
+    const catSwatchRow  = $('catSwatchRow');
+    const categoryNameHint = $('categoryNameHint');
+
+    const duplicateModal = $('duplicateModal');
+    const duplicateModalMessage = $('duplicateModalMessage');
+    const duplicateModalSub = $('duplicateModalSub');
+
+    const recModal      = $('recModal');
+    const recSetup      = $('recSetup');
+    const recActive     = $('recActive');
+    const recPeopleRow  = $('recPeopleRow');
+    const recCategoryRow= $('recCategoryRow');
+    const recTitle      = $('recTitle');
+    const recVideoWrap  = $('recVideoWrap');
+    const recVideo      = $('recVideo');
+    const recTimer      = $('recTimer');
+    const recWave       = $('recWave');
+    const recTranscriptWrap = $('recTranscriptWrap');
+    const recTranscript = $('recTranscript');
+    const transcribeToggle = $('transcribeToggle');
+
+    const detailModal = $('detailModal');
+    const editModal = $('editModal');
+    const editTextarea = $('editTextarea');
+    const transcribeDisclosureModal = $('transcribeDisclosureModal');
+    const replacePhotoModal = $('replacePhotoModal');
+
+    let _currentDetailRecId = null;
+    let _currentBlobUrl = null;
+
+    function getDrive() {
+        const d = window.FamilyManualDrive;
+        if (!d) return null;
+        if (typeof d.uploadRecordingMedia !== 'function' || typeof d.pushIndex !== 'function') {
+            return null;
+        }
+        return d;
+    }
+
+    async function syncRecordingToVault(rec, { promptSignIn = true } = {}) {
+        const drive = getDrive();
+        if (!drive) {
+            throw new Error('Vault sync module is not ready.');
+        }
+        if (!drive.isSignedIn()) {
+            if (!promptSignIn || typeof drive.signIn !== 'function') {
+                throw new Error('Not signed in to Family Manual Vault.');
+            }
+            showToast('Signing in to Family Manual Vault…', 4000);
+            await drive.signIn('consent');
+        }
+        showToast('Uploading to Family Manual Vault…', 7000);
+        const uploadedRec = await drive.uploadRecordingMedia(rec, { requireAuth: true });
+        const pushedIndex = await drive.pushIndex();
+        const syncedRec = (pushedIndex && Array.isArray(pushedIndex.recordings)
+            ? pushedIndex.recordings.find(r => r.id === rec.id)
+            : null) || uploadedRec || rec;
+
+        const updated = store.updateRecording(rec.id, {
+            driveMediaFileId: syncedRec.driveMediaFileId || rec.driveMediaFileId || null,
+            drivePhotoFileId: syncedRec.drivePhotoFileId || rec.drivePhotoFileId || null,
+            vaultSynced: true
+        });
+        return updated || syncedRec;
+    }
 
     function buildPersonCell(person, isSelected) {
         const cell = document.createElement('div');
@@ -935,8 +1018,7 @@ function init() {
         const avatar = document.createElement('div');
         avatar.className = 'person-avatar';
         avatar.style.background = person.color;
-        const useLight = isLightOnColor(person.color);
-        if (useLight) avatar.classList.add('is-light');
+        if (isLightOnColor(person.color)) avatar.classList.add('is-light');
         avatar.textContent = getInitial(person.name);
         cell.appendChild(avatar);
 
@@ -1036,6 +1118,7 @@ function init() {
             person ? `from ${person.name}` : null,
             formatDuration(rec.durationMs),
             rec.mode === 'video' ? 'audio + video' : 'audio',
+            rec.vaultSynced ? 'vault synced' : 'local only',
             formatDate(rec.createdAt)
         ].filter(Boolean);
         meta.textContent = parts.join(' · ');
@@ -1178,8 +1261,9 @@ function init() {
             _didInitialStoreEmit = true;
             return;
         }
-        if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn()) {
-            window.FamilyManualDrive.schedulePushIndex();
+        const drive = window.FamilyManualDrive;
+        if (drive && typeof drive.isSignedIn === 'function' && drive.isSignedIn() && typeof drive.schedulePushIndex === 'function') {
+            drive.schedulePushIndex();
         }
     });
 
@@ -1188,11 +1272,7 @@ function init() {
     searchInput.addEventListener('input', (e) => {
         _searchQuery = e.target.value || '';
         searchClear.hidden = _searchQuery.length === 0;
-        render({
-            people: store.getPeople(),
-            categories: store.getCategories(),
-            recordings: store.getRecordings()
-        });
+        render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
     });
 
     searchClear.addEventListener('click', () => {
@@ -1200,11 +1280,7 @@ function init() {
         _searchQuery = '';
         searchClear.hidden = true;
         searchInput.focus();
-        render({
-            people: store.getPeople(),
-            categories: store.getCategories(),
-            recordings: store.getRecordings()
-        });
+        render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
     });
 
     function _setViewMode(mode) {
@@ -1220,16 +1296,11 @@ function init() {
             gridBtn.classList.toggle('is-active', _viewMode === 'grid');
             gridBtn.setAttribute('aria-pressed', _viewMode === 'grid' ? 'true' : 'false');
         }
-        render({
-            people: store.getPeople(),
-            categories: store.getCategories(),
-            recordings: store.getRecordings()
-        });
+        render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
     }
 
     if ($('viewListBtn')) $('viewListBtn').addEventListener('click', () => _setViewMode('list'));
     if ($('viewGridBtn')) $('viewGridBtn').addEventListener('click', () => _setViewMode('grid'));
-
     _setViewMode(_viewMode);
 
     document.querySelector('.filter-section').addEventListener('click', (e) => {
@@ -1239,14 +1310,17 @@ function init() {
         document.querySelectorAll('.filter-section .filter-btn').forEach(b => {
             b.classList.toggle('is-active', b === btn);
         });
-        render({
-            people: store.getPeople(),
-            categories: store.getCategories(),
-            recordings: store.getRecordings()
-        });
+        render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
     });
 
     peopleRow.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('.person-edit-btn');
+        if (editBtn) {
+            e.stopPropagation();
+            const cell = editBtn.closest('.person-cell');
+            if (cell && cell.dataset.personId) openEditPersonModal(cell.dataset.personId);
+            return;
+        }
         const addCell = e.target.closest('[data-action="add-person"]');
         if (addCell) {
             openPersonModal();
@@ -1256,11 +1330,7 @@ function init() {
         if (!cell) return;
         const pid = cell.dataset.personId;
         _selectedPersonFilter = (_selectedPersonFilter === pid) ? null : pid;
-        render({
-            people: store.getPeople(),
-            categories: store.getCategories(),
-            recordings: store.getRecordings()
-        });
+        render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
     });
 
     recordingsList.addEventListener('click', (e) => {
@@ -1269,13 +1339,7 @@ function init() {
         openDetailModal(item.dataset.recId);
     });
 
-    /* ===== Add Person modal ===== */
-    const personModal = $('personModal');
-    const personForm  = $('personForm');
-    const swatchRow   = $('swatchRow');
-    const personNameHint = $('personNameHint');
-
-    let _duplicateContext = null;
+    /* ===== Person modal (add & edit) ===== */
 
     function findDuplicate(name, items) {
         const needle = String(name || '').trim().toLowerCase();
@@ -1283,18 +1347,45 @@ function init() {
         return items.find(item => String(item.name || '').trim().toLowerCase() === needle) || null;
     }
 
-    function openPersonModal() {
-        personForm.reset();
+    function resetPersonModalState() {
+        _editingPersonId = null;
+        $('personModalTitle').textContent = modeLabel('addPersonTitle');
+        $('personDeleteBtn').hidden = true;
         personNameHint.hidden = true;
-        $('personName').focus();
+    }
+
+    function openPersonModal() {
+        resetPersonModalState();
+        personForm.reset();
         Array.from(swatchRow.querySelectorAll('.swatch')).forEach((s, i) => {
             s.classList.toggle('is-active', i === 0);
         });
         personModal.hidden = false;
+        $('personName').focus();
     }
+
+    function openEditPersonModal(personId) {
+        const person = store.getPersonById(personId);
+        if (!person) return;
+        _editingPersonId = personId;
+        $('personModalTitle').textContent = modeLabel('editPersonTitle');
+        $('personName').value = person.name || '';
+        $('personRelation').value = person.relation || '';
+        Array.from(swatchRow.querySelectorAll('.swatch')).forEach(s => {
+            s.classList.toggle('is-active', s.dataset.color === person.color);
+        });
+        if (!swatchRow.querySelector('.swatch.is-active') && swatchRow.querySelector('.swatch')) {
+            swatchRow.querySelector('.swatch').classList.add('is-active');
+        }
+        $('personDeleteBtn').hidden = false;
+        personNameHint.hidden = true;
+        personModal.hidden = false;
+        $('personName').focus();
+    }
+
     function closePersonModal() {
         personModal.hidden = true;
-        personNameHint.hidden = true;
+        resetPersonModalState();
     }
 
     swatchRow.addEventListener('click', (e) => {
@@ -1305,7 +1396,10 @@ function init() {
     });
 
     $('personName').addEventListener('input', (e) => {
-        const dup = findDuplicate(e.target.value, store.getPeople());
+        const dup = store.getPeople().find(p =>
+            p.id !== _editingPersonId &&
+            String(p.name || '').trim().toLowerCase() === String(e.target.value || '').trim().toLowerCase()
+        );
         personNameHint.hidden = !dup;
     });
 
@@ -1314,11 +1408,28 @@ function init() {
         const name = $('personName').value.trim();
         const relation = $('personRelation').value.trim();
         const colorBtn = swatchRow.querySelector('.swatch.is-active');
-        const color = colorBtn ? colorBtn.dataset.color : '#FF4D14';
+        const color = colorBtn ? colorBtn.dataset.color : '#7C8FFF';
         if (!name) {
             $('personName').focus();
             return;
         }
+
+        if (_editingPersonId) {
+            const dup = store.getPeople().find(p =>
+                p.id !== _editingPersonId &&
+                String(p.name || '').trim().toLowerCase() === name.toLowerCase()
+            );
+            if (dup) {
+                personNameHint.hidden = false;
+                $('personName').focus();
+                return;
+            }
+            store.updatePerson(_editingPersonId, { name, relation, color });
+            closePersonModal();
+            showToast('Person updated.');
+            return;
+        }
+
         const existing = findDuplicate(name, store.getPeople());
         if (existing) {
             _duplicateContext = { type: 'person', existing };
@@ -1330,23 +1441,34 @@ function init() {
         showToast('Person added.');
     });
 
+    $('personDeleteBtn').addEventListener('click', () => {
+        if (!_editingPersonId) return;
+        const person = store.getPersonById(_editingPersonId);
+        if (!person) return;
+        const recCount = store.getRecordings().filter(r => r.personId === _editingPersonId).length;
+        const msg = recCount > 0
+            ? `Delete ${person.name}? Their ${recCount} recording${recCount === 1 ? '' : 's'} will stay but show as "unknown."`
+            : `Delete ${person.name}?`;
+        if (!confirm(msg)) return;
+        store.removePerson(_editingPersonId);
+        closePersonModal();
+        showToast('Person deleted.');
+    });
+
     $('personCloseBtn').addEventListener('click', closePersonModal);
     $('personCancelBtn').addEventListener('click', closePersonModal);
+    $('addPersonBtn').addEventListener('click', openPersonModal);
 
-    /* ===== Add Category modal ===== */
-    const categoryModal = $('categoryModal');
-    const categoryForm  = $('categoryForm');
-    const catSwatchRow  = $('catSwatchRow');
-    const categoryNameHint = $('categoryNameHint');
+    /* ===== Category modal ===== */
 
     function openCategoryModal() {
         categoryForm.reset();
         categoryNameHint.hidden = true;
-        $('categoryName').focus();
         Array.from(catSwatchRow.querySelectorAll('.swatch')).forEach((s, i) => {
             s.classList.toggle('is-active', i === 0);
         });
         categoryModal.hidden = false;
+        $('categoryName').focus();
     }
     function closeCategoryModal() {
         categoryModal.hidden = true;
@@ -1365,15 +1487,14 @@ function init() {
     });
 
     $('categoryName').addEventListener('input', (e) => {
-        const dup = findDuplicate(e.target.value, store.getCategories());
-        categoryNameHint.hidden = !dup;
+        categoryNameHint.hidden = !findDuplicate(e.target.value, store.getCategories());
     });
 
     categoryForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = $('categoryName').value.trim();
         const colorBtn = catSwatchRow.querySelector('.swatch.is-active');
-        const color = colorBtn ? colorBtn.dataset.color : '#7A1FBF';
+        const color = colorBtn ? colorBtn.dataset.color : '#7C8FFF';
         if (!name) return;
         const existing = findDuplicate(name, store.getCategories());
         if (existing) {
@@ -1386,12 +1507,7 @@ function init() {
         showToast('Category added.');
     });
 
-    $('addPersonBtn').addEventListener('click', openPersonModal);
-
-    /* ===== Duplicate prevention modal ===== */
-    const duplicateModal = $('duplicateModal');
-    const duplicateModalMessage = $('duplicateModalMessage');
-    const duplicateModalSub = $('duplicateModalSub');
+    /* ===== Duplicate modal ===== */
 
     function showDuplicateModal(message, sub) {
         duplicateModalMessage.textContent = message;
@@ -1404,24 +1520,15 @@ function init() {
     }
 
     $('duplicateCancelBtn').addEventListener('click', closeDuplicateModal);
-
     $('duplicateUseExistingBtn').addEventListener('click', () => {
-        if (!_duplicateContext) {
-            closeDuplicateModal();
-            return;
-        }
+        if (!_duplicateContext) return closeDuplicateModal();
         const { type, existing } = _duplicateContext;
-
         if (type === 'category') {
             _selectedCategoryFilter = existing.id;
             document.querySelectorAll('.filter-section .filter-btn').forEach(b => {
                 b.classList.toggle('is-active', b.dataset.cat === existing.id);
             });
-            render({
-                people: store.getPeople(),
-                categories: store.getCategories(),
-                recordings: store.getRecordings()
-            });
+            render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
             closeDuplicateModal();
             closeCategoryModal();
             showToast(`USING EXISTING "${existing.name}"`);
@@ -1434,60 +1541,165 @@ function init() {
                 });
             } else {
                 _selectedPersonFilter = existing.id;
-                render({
-                    people: store.getPeople(),
-                    categories: store.getCategories(),
-                    recordings: store.getRecordings()
-                });
+                render({ people: store.getPeople(), categories: store.getCategories(), recordings: store.getRecordings() });
             }
             closeDuplicateModal();
             closePersonModal();
             showToast(`USING EXISTING "${existing.name.toUpperCase()}"`);
         }
     });
-
     duplicateModal.addEventListener('click', (e) => {
         if (e.target === duplicateModal) closeDuplicateModal();
     });
 
-    /* ===== FAB → open recording setup ===== */
-    fabBtn.addEventListener('click', () => {
-        openRecordingSetup();
-    });
+    /* ===== FAB & tooltip ===== */
 
+    fabBtn.addEventListener('click', () => openRecordingSetup());
     try {
         if (!sessionStorage.getItem('sp_fab_tooltip_seen')) {
             setTimeout(() => {
                 fabBtn.classList.add('fab-show-tooltip');
-                setTimeout(() => {
-                    fabBtn.classList.remove('fab-show-tooltip');
-                }, 3500);
+                setTimeout(() => fabBtn.classList.remove('fab-show-tooltip'), 3500);
             }, 900);
             sessionStorage.setItem('sp_fab_tooltip_seen', '1');
         }
-    } catch (e) {}
-
+    } catch {}
     fabBtn.addEventListener('touchstart', () => {
         fabBtn.classList.add('fab-show-tooltip');
-        setTimeout(() => {
-            fabBtn.classList.remove('fab-show-tooltip');
-        }, 1500);
+        setTimeout(() => fabBtn.classList.remove('fab-show-tooltip'), 1500);
     }, { passive: true });
 
+    /* ===== Photo helpers & camera ===== */
+
+    async function _resizeImageBlob(blob, maxEdge = 1200) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => {
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                if (w > maxEdge || h > maxEdge) {
+                    if (w > h) { h = Math.round(h * maxEdge / w); w = maxEdge; }
+                    else { w = Math.round(w * maxEdge / h); h = maxEdge; }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                URL.revokeObjectURL(url);
+                canvas.toBlob((outBlob) => {
+                    if (outBlob) resolve(outBlob);
+                    else reject(new Error('Failed to encode photo'));
+                }, 'image/jpeg', 0.85);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Could not load image'));
+            };
+            img.src = url;
+        });
+    }
+
+    function _showPhotoPreview(blob) {
+        if (_replaceModeActive) {
+            _replaceModeActive = false;
+            _saveReplacementPhoto(blob);
+            return;
+        }
+        _recPhotoBlob = blob;
+        const preview = $('recPhotoPreview');
+        const img = $('recPhotoPreviewImg');
+        if (!preview || !img) return;
+        if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+        img.src = URL.createObjectURL(blob);
+        preview.hidden = false;
+    }
+
+    function _closeCameraModal() {
+        $('cameraModal').hidden = true;
+        if (_cameraStream) {
+            _cameraStream.getTracks().forEach(t => t.stop());
+            _cameraStream = null;
+        }
+        $('cameraVideo').srcObject = null;
+        _replaceModeActive = false;
+    }
+
+    $('recPhotoClearBtn').addEventListener('click', () => {
+        _recPhotoBlob = null;
+        const img = $('recPhotoPreviewImg');
+        if (img && img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+        if (img) img.src = '';
+        $('recPhotoPreview').hidden = true;
+        $('recPhotoFile').value = '';
+    });
+
+    $('recPhotoUploadBtn').addEventListener('click', () => $('recPhotoFile').click());
+    $('recPhotoFile').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+            const blob = await _resizeImageBlob(file, 1200);
+            _showPhotoPreview(blob);
+        } catch (err) {
+            console.error('Photo processing failed:', err);
+            showToast('Could not load that photo.');
+        }
+    });
+
+    $('recPhotoTakeBtn').addEventListener('click', async () => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast('Camera not supported here.');
+            return;
+        }
+        try {
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+            _cameraStream = await navigator.mediaDevices.getUserMedia({
+                video: isMobile
+                    ? { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+                    : { width: { ideal: 1280 }, height: { ideal: 720 } },
+                audio: false
+            });
+            $('cameraVideo').srcObject = _cameraStream;
+            $('cameraModal').hidden = false;
+        } catch (err) {
+            console.error('Camera access failed:', err);
+            showToast(err && err.name === 'NotAllowedError' ? 'Camera access denied.' : 'Could not open camera.');
+        }
+    });
+
+    $('cameraSnapBtn').addEventListener('click', () => {
+        const video = $('cameraVideo');
+        const canvas = $('cameraCanvas');
+        if (!video.videoWidth || !video.videoHeight) {
+            showToast('Camera not ready yet. Try again.');
+            return;
+        }
+        const MAX = 1200;
+        let w = video.videoWidth, h = video.videoHeight;
+        if (w > MAX || h > MAX) {
+            if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+            else { w = Math.round(w * MAX / h); h = MAX; }
+        }
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+        canvas.toBlob((blob) => {
+            if (!blob || blob.size === 0) {
+                showToast('Photo was empty.');
+                return;
+            }
+            _showPhotoPreview(blob);
+            _closeCameraModal();
+            showToast('Photo captured.');
+        }, 'image/jpeg', 0.85);
+    });
+
+    $('cameraCloseBtn').addEventListener('click', _closeCameraModal);
+    $('cameraCancelBtn').addEventListener('click', _closeCameraModal);
+
     /* ===== Recording flow ===== */
-    const recModal      = $('recModal');
-    const recSetup      = $('recSetup');
-    const recActive     = $('recActive');
-    const recPeopleRow  = $('recPeopleRow');
-    const recCategoryRow= $('recCategoryRow');
-    const recTitle      = $('recTitle');
-    const recVideoWrap  = $('recVideoWrap');
-    const recVideo      = $('recVideo');
-    const recTimer      = $('recTimer');
-    const recWave       = $('recWave');
-    const recTranscriptWrap = $('recTranscriptWrap');
-    const recTranscript = $('recTranscript');
-    const transcribeToggle = $('transcribeToggle');
 
     function openRecordingSetup() {
         _recPersonId = null;
@@ -1496,11 +1708,17 @@ function init() {
         _recTranscribeOn = transcriber.isSupported();
         _recPhotoBlob = null;
         recTitle.value = '';
+        recTimer.textContent = '00:00';
+        $('recPauseBtn').textContent = '⏸';
+        $('recPauseBtn').setAttribute('aria-label', 'Pause');
 
         const photoPreview = $('recPhotoPreview');
         const photoPreviewImg = $('recPhotoPreviewImg');
         if (photoPreview) photoPreview.hidden = true;
-        if (photoPreviewImg) photoPreviewImg.src = '';
+        if (photoPreviewImg) {
+            if (photoPreviewImg.src && photoPreviewImg.src.startsWith('blob:')) URL.revokeObjectURL(photoPreviewImg.src);
+            photoPreviewImg.src = '';
+        }
         const photoFile = $('recPhotoFile');
         if (photoFile) photoFile.value = '';
 
@@ -1574,8 +1792,7 @@ function init() {
             recCategoryRow.appendChild(btn);
         });
 
-        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('is-active'));
-        document.querySelector('.mode-btn[data-mode="audio"]').classList.add('is-active');
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('is-active', b.dataset.mode === 'audio'));
 
         if (!transcriber.isSupported()) {
             transcribeToggle.classList.remove('is-active');
@@ -1593,6 +1810,7 @@ function init() {
     }
 
     function closeRecordingFlow() {
+        transcriber.stop();
         recorder.cancel();
         if (_recTimerHandle) {
             clearInterval(_recTimerHandle);
@@ -1606,8 +1824,7 @@ function init() {
     document.querySelectorAll('.mode-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             _recMode = btn.dataset.mode;
-            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
+            document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('is-active', b === btn));
         });
     });
 
@@ -1621,163 +1838,6 @@ function init() {
     $('recSetupCloseBtn').addEventListener('click', closeRecordingFlow);
     $('recSetupCancelBtn').addEventListener('click', closeRecordingFlow);
 
-    async function _processPhotoFile(file) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const img = new Image();
-                img.onload = () => {
-                    const MAX = 1200;
-                    let w = img.width, h = img.height;
-                    if (w > MAX || h > MAX) {
-                        if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
-                        else { w = Math.round(w * MAX / h); h = MAX; }
-                    }
-                    const canvas = document.createElement('canvas');
-                    canvas.width = w;
-                    canvas.height = h;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, w, h);
-                    canvas.toBlob((blob) => {
-                        if (blob) resolve(blob);
-                        else reject(new Error('Failed to encode photo'));
-                    }, 'image/jpeg', 0.85);
-                };
-                img.onerror = () => reject(new Error('Could not load image'));
-                img.src = e.target.result;
-            };
-            reader.onerror = () => reject(new Error('Could not read file'));
-            reader.readAsDataURL(file);
-        });
-    }
-
-    function _showPhotoPreview(blob) {
-        _recPhotoBlob = blob;
-        const preview = $('recPhotoPreview');
-        const img = $('recPhotoPreviewImg');
-        if (img.src) URL.revokeObjectURL(img.src);
-        img.src = URL.createObjectURL(blob);
-        preview.hidden = false;
-    }
-
-    $('recPhotoClearBtn').addEventListener('click', () => {
-        _recPhotoBlob = null;
-        const img = $('recPhotoPreviewImg');
-        if (img.src) URL.revokeObjectURL(img.src);
-        img.src = '';
-        $('recPhotoPreview').hidden = true;
-        $('recPhotoFile').value = '';
-    });
-
-    $('recPhotoUploadBtn').addEventListener('click', () => {
-        $('recPhotoFile').click();
-    });
-
-    $('recPhotoFile').addEventListener('change', async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        try {
-            const blob = await _processPhotoFile(file);
-            _showPhotoPreview(blob);
-        } catch (err) {
-            console.error('Photo processing failed:', err);
-            showToast('Could not load that photo.');
-        }
-    });
-
-    $('recPhotoTakeBtn').addEventListener('click', async () => {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            showToast('Camera not supported here.');
-            return;
-        }
-        try {
-            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-            const constraints = {
-                video: isMobile
-                    ? { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
-                    : { width: { ideal: 1280 }, height: { ideal: 720 } },
-                audio: false
-            };
-            _cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
-            const video = $('cameraVideo');
-            video.srcObject = _cameraStream;
-            $('cameraModal').hidden = false;
-        } catch (err) {
-            console.error('Camera access failed:', err);
-            const msg = err.name === 'NotAllowedError'
-                ? 'Camera access denied.'
-                : 'Could not open camera.';
-            showToast(msg);
-        }
-    });
-
-    $('cameraSnapBtn').addEventListener('click', () => {
-        const video = $('cameraVideo');
-        const canvas = $('cameraCanvas');
-
-        if (!video.videoWidth || !video.videoHeight) {
-            showToast('Camera not ready yet. Try again.');
-            return;
-        }
-
-        const MAX = 1200;
-        let w = video.videoWidth, h = video.videoHeight;
-        if (w > MAX || h > MAX) {
-            if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
-            else { w = Math.round(w * MAX / h); h = MAX; }
-        }
-        canvas.width = w;
-        canvas.height = h;
-
-        const ctx = canvas.getContext('2d');
-        try {
-            ctx.drawImage(video, 0, 0, w, h);
-        } catch (err) {
-            console.error('[storypot] Snap: drawImage failed', err);
-            showToast('Could not capture photo.');
-            return;
-        }
-
-        let blob;
-        try {
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-            const commaIdx = dataUrl.indexOf(',');
-            if (commaIdx < 0) throw new Error('Invalid dataURL format');
-            const byteString = atob(dataUrl.substring(commaIdx + 1));
-            const ab = new ArrayBuffer(byteString.length);
-            const ia = new Uint8Array(ab);
-            for (let i = 0; i < byteString.length; i++) {
-                ia[i] = byteString.charCodeAt(i);
-            }
-            blob = new Blob([ab], { type: 'image/jpeg' });
-        } catch (err) {
-            console.error('[storypot] Snap: blob conversion failed', err);
-            showToast('Could not save photo.');
-            return;
-        }
-
-        if (!blob || blob.size === 0) {
-            showToast('Photo was empty.');
-            return;
-        }
-
-        _showPhotoPreview(blob);
-        _closeCameraModal();
-        showToast('Photo captured.');
-    });
-
-    function _closeCameraModal() {
-        $('cameraModal').hidden = true;
-        if (_cameraStream) {
-            _cameraStream.getTracks().forEach(t => t.stop());
-            _cameraStream = null;
-        }
-        $('cameraVideo').srcObject = null;
-    }
-
-    $('cameraCloseBtn').addEventListener('click', _closeCameraModal);
-    $('cameraCancelBtn').addEventListener('click', _closeCameraModal);
-
     $('recSetupGoBtn').addEventListener('click', async () => {
         if (!_recPersonId) {
             showToast('Pick someone first.');
@@ -1789,8 +1849,9 @@ function init() {
             return;
         }
 
-        if (_recTranscribeOn && !store.getMeta().hasSeenTranscribeNote) {
-            store.setMeta({ hasSeenTranscribeNote: true });
+        if (_recTranscribeOn && !store.getMeta().hasSeenTranscribeNote && transcribeDisclosureModal) {
+            transcribeDisclosureModal.hidden = false;
+            return;
         }
 
         try {
@@ -1808,7 +1869,6 @@ function init() {
         const person = store.getPersonById(_recPersonId);
         $('recActivePerson').textContent = person ? person.name : '?';
         $('recActiveTitle').textContent = recTitle.value.trim();
-
         recVideoWrap.hidden = _recMode !== 'video';
 
         recWave.innerHTML = '';
@@ -1844,11 +1904,10 @@ function init() {
             if (_recTranscribeOn && transcriber.isSupported()) {
                 try {
                     const langSelectEl = $('recLanguage');
-                    const chosenLang = langSelectEl ? langSelectEl.value : null;
                     transcriber.start((text) => {
                         recTranscript.textContent = text;
                         recTranscript.scrollTop = recTranscript.scrollHeight;
-                    }, chosenLang);
+                    }, langSelectEl ? langSelectEl.value : null);
                 } catch (e) {
                     console.warn('Transcription start failed:', e);
                 }
@@ -1860,9 +1919,9 @@ function init() {
         } catch (err) {
             console.error('Recording start failed:', err);
             let msg = 'COULD NOT START RECORDING';
-            if (err.name === 'NotAllowedError') msg = 'PERMISSION DENIED. ALLOW MIC ACCESS.';
-            else if (err.name === 'NotFoundError') msg = 'NO MICROPHONE FOUND';
-            else if (err.message && err.message.toLowerCase().includes('not supported')) {
+            if (err && err.name === 'NotAllowedError') msg = 'PERMISSION DENIED. ALLOW MIC ACCESS.';
+            else if (err && err.name === 'NotFoundError') msg = 'NO MICROPHONE FOUND';
+            else if (err && err.message && err.message.toLowerCase().includes('not supported')) {
                 msg = 'RECORDING NOT SUPPORTED IN THIS BROWSER';
             }
             showToast(msg, 4000);
@@ -1870,11 +1929,12 @@ function init() {
         }
     }
 
-    /* Stop & save + blocking immediate Vault upload */
     const stopBtn = $('recStopBtn');
     stopBtn.addEventListener('click', async () => {
         if (recorder.getState() === 'idle' || stopBtn.disabled) return;
         stopBtn.disabled = true;
+
+        let savedRec = null;
         try {
             const transcript = _recTranscribeOn ? transcriber.stop() : '';
             const { blob, mimeType, durationMs } = await recorder.stop();
@@ -1884,7 +1944,6 @@ function init() {
             }
 
             const blobId = await archive.saveBlob(blob, mimeType, durationMs);
-
             let photoBlobId = null;
             if (_recPhotoBlob) {
                 try {
@@ -1894,7 +1953,7 @@ function init() {
                 }
             }
 
-            const savedRec = store.addRecording({
+            savedRec = store.addRecording({
                 personId: _recPersonId,
                 categoryId: _recCategoryId,
                 title: recTitle.value.trim(),
@@ -1903,37 +1962,26 @@ function init() {
                 mimeType,
                 durationMs,
                 transcript,
-                photoBlobId
+                photoBlobId,
+                vaultSynced: false
             });
 
-            const drive = window.FamilyManualDrive;
-            if (!drive) {
-                throw new Error('Vault sync module is not loaded.');
-            }
-            if (!drive.isSignedIn()) {
-                showToast('Signing in to Family Manual Vault…', 4000);
-                await drive.signIn('consent');
-            }
-
-            showToast('Uploading to Family Manual Vault…', 7000);
-            const uploadedRec = await drive.uploadRecordingMedia(savedRec, { requireAuth: true });
-            const pushedIndex = await drive.pushIndex();
-            const syncedRec = (pushedIndex && Array.isArray(pushedIndex.recordings)
-                ? pushedIndex.recordings.find(r => r.id === savedRec.id)
-                : null) || uploadedRec;
-
-            store.updateRecording(savedRec.id, {
-                driveMediaFileId: syncedRec.driveMediaFileId || savedRec.driveMediaFileId || null,
-                drivePhotoFileId: syncedRec.drivePhotoFileId || savedRec.drivePhotoFileId || null
-            });
+            await syncRecordingToVault(savedRec, { promptSignIn: true });
 
             recModal.hidden = true;
             recVideo.srcObject = null;
             recTranscript.textContent = '';
             showToast('Saved & uploaded to Family Manual Vault.');
         } catch (err) {
-            console.error('[storypot] Immediate Vault save failed:', err);
-            showToast(`Vault upload failed: ${err.message || err}. Kept on this device — retry.`, 6000);
+            console.error('[storypot] Recording save/Vault sync failed:', err);
+            recModal.hidden = true;
+            recVideo.srcObject = null;
+            recTranscript.textContent = '';
+            if (savedRec) {
+                showToast(`Saved locally; Vault sync failed (${err.message || err}). Open entry to retry.`, 6500);
+            } else {
+                showToast(`Could not save recording: ${err.message || err}`, 5000);
+            }
         } finally {
             stopBtn.disabled = false;
         }
@@ -1953,12 +2001,9 @@ function init() {
     });
 
     $('recActiveCancelBtn').addEventListener('click', () => {
-        if (confirm('STOP WITHOUT SAVING?')) {
-            closeRecordingFlow();
-        }
+        if (confirm('STOP WITHOUT SAVING?')) closeRecordingFlow();
     });
 
-    const transcribeDisclosureModal = $('transcribeDisclosureModal');
     $('transcribeDisclosureOkBtn').addEventListener('click', async () => {
         store.setMeta({ hasSeenTranscribeNote: true });
         transcribeDisclosureModal.hidden = true;
@@ -1967,15 +2012,13 @@ function init() {
     $('transcribeDisclosureSkipBtn').addEventListener('click', async () => {
         _recTranscribeOn = false;
         transcribeToggle.classList.remove('is-active');
+        transcribeToggle.setAttribute('aria-pressed', 'false');
         store.setMeta({ hasSeenTranscribeNote: true });
         transcribeDisclosureModal.hidden = true;
         await beginActiveRecording();
     });
 
-    /* ===== Detail modal ===== */
-    const detailModal = $('detailModal');
-    let _currentDetailRecId = null;
-    let _currentBlobUrl = null;
+    /* ===== Detail, edit, delete, photo replacement ===== */
 
     async function openDetailModal(recId) {
         const rec = store.getRecordingById(recId);
@@ -1992,17 +2035,20 @@ function init() {
             pill.style.color = isLightOnColor(category.color) ? 'var(--c-paper)' : 'var(--c-ink)';
         }
         $('flipTitle').textContent = rec.title || '(untitled)';
-        $('flipAttribution').textContent = (person ? `from ${person.name}` : '') + (rec.createdAt ? ` · ${formatDate(rec.createdAt)}` : '');
+        $('flipAttribution').textContent =
+            (person ? `from ${person.name}` : '') +
+            (rec.createdAt ? ` · ${formatDate(rec.createdAt)}` : '') +
+            (rec.vaultSynced ? ' · Vault synced' : ' · Local only');
         $('flipDuration').textContent = formatDuration(rec.durationMs);
         $('flipMode').textContent = rec.mode === 'video' ? 'audio + video' : 'audio';
 
         const detailPhoto = $('detailPhoto');
         if (detailPhoto) {
+            if (detailPhoto.src && detailPhoto.src.startsWith('blob:')) URL.revokeObjectURL(detailPhoto.src);
             if (rec.photoBlobId) {
                 try {
                     const photoRecord = await archive.getBlob(rec.photoBlobId);
                     if (photoRecord && photoRecord.blob) {
-                        if (detailPhoto.src) URL.revokeObjectURL(detailPhoto.src);
                         detailPhoto.src = URL.createObjectURL(photoRecord.blob);
                         detailPhoto.hidden = false;
                     } else {
@@ -2043,9 +2089,7 @@ function init() {
             console.warn('Failed to load blob:', err);
         }
 
-        const transcript = rec.transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
-        $('flipTranscript').textContent = transcript;
-
+        $('flipTranscript').textContent = rec.transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
         detailModal.hidden = false;
     }
 
@@ -2058,8 +2102,10 @@ function init() {
         $('flipAudio').src = '';
         $('flipVideo').src = '';
         const detailPhoto = $('detailPhoto');
-        if (detailPhoto && detailPhoto.src) {
+        if (detailPhoto && detailPhoto.src && detailPhoto.src.startsWith('blob:')) {
             URL.revokeObjectURL(detailPhoto.src);
+        }
+        if (detailPhoto) {
             detailPhoto.src = '';
             detailPhoto.hidden = true;
         }
@@ -2070,21 +2116,14 @@ function init() {
 
     $('detailDeleteBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
-        if (!confirm('Delete this recording? Can\'t undo.')) return;
+        if (!confirm("Delete this recording? Can't undo.")) return;
         const rec = store.getRecordingById(_currentDetailRecId);
-        if (rec && rec.blobId) {
-            try { await archive.deleteBlob(rec.blobId); } catch {}
-        }
-        if (rec && rec.photoBlobId) {
-            try { await archive.deleteBlob(rec.photoBlobId); } catch {}
-        }
+        if (rec && rec.blobId) { try { await archive.deleteBlob(rec.blobId); } catch {} }
+        if (rec && rec.photoBlobId) { try { await archive.deleteBlob(rec.photoBlobId); } catch {} }
         store.removeRecording(_currentDetailRecId);
         closeDetailModal();
         showToast('Removed.');
     });
-
-    const editModal = $('editModal');
-    const editTextarea = $('editTextarea');
 
     $('detailEditBtn').addEventListener('click', () => {
         if (!_currentDetailRecId) return;
@@ -2094,41 +2133,39 @@ function init() {
         editModal.hidden = false;
         setTimeout(() => editTextarea.focus(), 50);
     });
-
     $('editCloseBtn').addEventListener('click', () => { editModal.hidden = true; });
     $('editCancelBtn').addEventListener('click', () => { editModal.hidden = true; });
-
     $('editSaveBtn').addEventListener('click', () => {
         if (!_currentDetailRecId) return;
         const transcript = editTextarea.value;
-        store.updateRecording(_currentDetailRecId, { transcript });
+        store.updateRecording(_currentDetailRecId, { transcript, vaultSynced: false });
         $('flipTranscript').textContent = transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
         editModal.hidden = true;
         showToast('Transcript saved.');
     });
 
-    [personModal, categoryModal, detailModal, editModal, transcribeDisclosureModal].forEach(m => {
+    [personModal, categoryModal, detailModal, editModal, transcribeDisclosureModal, replacePhotoModal].forEach(m => {
         if (!m) return;
         m.addEventListener('click', (e) => {
-            if (e.target === m) m.hidden = true;
-            if (m === detailModal && e.target === m) closeDetailModal();
+            if (e.target !== m) return;
+            if (m === detailModal) closeDetailModal();
+            else if (m === personModal) closePersonModal();
+            else m.hidden = true;
         });
     });
 
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
-        [personModal, categoryModal, editModal, transcribeDisclosureModal, duplicateModal].forEach(m => {
+        if ($('cameraModal') && !$('cameraModal').hidden) { _closeCameraModal(); return; }
+        [categoryModal, editModal, transcribeDisclosureModal, duplicateModal, replacePhotoModal].forEach(m => {
             if (m && !m.hidden) m.hidden = true;
         });
+        if (personModal && !personModal.hidden) closePersonModal();
         if (detailModal && !detailModal.hidden) closeDetailModal();
-        if (recModal && !recModal.hidden) {
-            if (!recSetup.hidden) closeRecordingFlow();
-        }
+        if (recModal && !recModal.hidden && !recSetup.hidden) closeRecordingFlow();
     });
 
-    /* ══════════════════════════════════════════════════════════════════
-       FEATURE BLOCK — v2: edit photo, download, share, card, edit person
-       ══════════════════════════════════════════════════════════════════ */
+    /* ===== Export, share, card, replace photo ===== */
 
     function _safeFilename(s) {
         return String(s || 'recording')
@@ -2141,14 +2178,13 @@ function init() {
     function _filenameForRec(rec, blobMimeType) {
         let ext = 'webm';
         if (blobMimeType) {
-            if (blobMimeType.includes('mp4'))   ext = 'mp4';
+            if (blobMimeType.includes('mp4')) ext = 'mp4';
             else if (blobMimeType.includes('mpeg')) ext = 'mp3';
-            else if (blobMimeType.includes('wav'))  ext = 'wav';
-            else if (blobMimeType.includes('ogg'))  ext = 'ogg';
+            else if (blobMimeType.includes('wav')) ext = 'wav';
+            else if (blobMimeType.includes('ogg')) ext = 'ogg';
             else if (blobMimeType.includes('webm')) ext = 'webm';
         }
-        const titlePart = _safeFilename(rec.title || 'recording');
-        return `storypot-${titlePart}.${ext}`;
+        return `storypot-${_safeFilename(rec.title || 'recording')}.${ext}`;
     }
 
     $('detailDownloadBtn').addEventListener('click', async () => {
@@ -2161,11 +2197,10 @@ function init() {
                 showToast('Recording not found.');
                 return;
             }
-            const filename = _filenameForRec(rec, blobRecord.mimeType || blobRecord.blob.type);
             const url = URL.createObjectURL(blobRecord.blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = filename;
+            a.download = _filenameForRec(rec, blobRecord.mimeType || blobRecord.blob.type);
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -2177,326 +2212,63 @@ function init() {
         }
     });
 
-    async function _buildShareImage(rec, person, category, photoDataUrl) {
-        try {
-            const palette = { bg: '#0A0A0A', surface: '#161616', ink: '#F5F5F5', inkSoft: '#A8A8A8', muted: '#6B6B6B', divider: '#2A2A2A' };
-
-            const W = 1080;
-            const PAD = 64;
-            const PHOTO_H = photoDataUrl ? 720 : 0;
-            const MAX_H = 2400;
-
-            let img = null;
-            if (photoDataUrl) {
-                img = await new Promise((resolve, reject) => {
-                    const i = new Image();
-                    i.onload = () => resolve(i);
-                    i.onerror = () => reject(new Error('photo load failed'));
-                    i.src = photoDataUrl;
-                });
-            }
-
-            const title = rec.title || '(untitled)';
-            const personName = person ? person.name : '';
-            const dateStr = new Date(rec.createdAt || Date.now()).toLocaleDateString(undefined, {
-                year: 'numeric', month: 'long', day: 'numeric'
-            });
-            const attribution = personName
-                ? `from ${personName} · ${dateStr}`
-                : dateStr;
-            const categoryName = category ? (category.name || '').toUpperCase() : '';
-            const categoryColor = category ? (category.color || '#7C8FFF') : '#7C8FFF';
-            const transcript = (rec.transcript || '').trim();
-
-            const measure = document.createElement('canvas').getContext('2d');
-            const titleFontSize = 64;
-            const transcriptFontSize = 32;
-            const lineHeight = transcriptFontSize * 1.5;
-
-            function wrapText(ctx, text, maxW) {
-                const words = text.split(/\s+/);
-                const lines = [];
-                let current = '';
-                for (const word of words) {
-                    const test = current ? current + ' ' + word : word;
-                    if (ctx.measureText(test).width > maxW && current) {
-                        lines.push(current);
-                        current = word;
-                    } else {
-                        current = test;
-                    }
-                }
-                if (current) lines.push(current);
-                return lines;
-            }
-
-            const contentW = W - PAD * 2;
-            measure.font = `600 ${titleFontSize}px Fraunces, Georgia, serif`;
-            const titleLines = wrapText(measure, title, contentW);
-
-            measure.font = `400 ${transcriptFontSize}px Inter, -apple-system, sans-serif`;
-            let transcriptLines = transcript
-                ? wrapText(measure, transcript, contentW)
-                : [];
-
-            const headerSectionH = PHOTO_H + 220;
-            const footerH = 120;
-            const availableTranscriptH = MAX_H - headerSectionH - PAD * 2 - footerH;
-            const maxTranscriptLines = Math.floor(availableTranscriptH / lineHeight);
-
-            let truncated = false;
-            if (transcriptLines.length > maxTranscriptLines) {
-                transcriptLines = transcriptLines.slice(0, maxTranscriptLines);
-                const lastLine = transcriptLines[maxTranscriptLines - 1];
-                transcriptLines[maxTranscriptLines - 1] = lastLine.replace(/\s\S*$/, '') + '…';
-                truncated = true;
-            }
-
-            const transcriptH = transcriptLines.length * lineHeight;
-            const H = Math.min(
-                MAX_H,
-                headerSectionH + (transcript ? transcriptH + PAD : 0) + footerH
-            );
-
-            const canvas = document.createElement('canvas');
-            canvas.width = W;
-            canvas.height = H;
-            const ctx = canvas.getContext('2d');
-
-            ctx.fillStyle = palette.bg;
-            ctx.fillRect(0, 0, W, H);
-
-            if (img) {
-                const photoBoxH = PHOTO_H;
-                const scale = Math.max(W / img.width, photoBoxH / img.height);
-                const drawW = img.width * scale;
-                const drawH = img.height * scale;
-                const dx = (W - drawW) / 2;
-                const dy = (photoBoxH - drawH) / 2;
-                ctx.drawImage(img, dx, dy, drawW, drawH);
-            } else {
-                const grad = ctx.createLinearGradient(0, 0, 0, 180);
-                grad.addColorStop(0, palette.surface);
-                grad.addColorStop(1, palette.bg);
-                ctx.fillStyle = grad;
-                ctx.fillRect(0, 0, W, 180);
-            }
-
-            let y = (img ? PHOTO_H : 0) + 56;
-
-            if (categoryName) {
-                ctx.font = `500 22px ui-monospace, Menlo, monospace`;
-                const labelW = ctx.measureText(categoryName).width;
-                const chipW = labelW + 28;
-                const chipH = 32;
-                ctx.fillStyle = categoryColor;
-                ctx.beginPath();
-                ctx.roundRect(PAD, y, chipW, chipH, 999);
-                ctx.fill();
-                ctx.fillStyle = palette.bg;
-                ctx.textBaseline = 'middle';
-                ctx.fillText(categoryName, PAD + 14, y + chipH / 2);
-                y += chipH + 28;
-            }
-
-            ctx.fillStyle = palette.ink;
-            ctx.font = `600 ${titleFontSize}px Fraunces, Georgia, serif`;
-            ctx.textBaseline = 'top';
-            for (const line of titleLines) {
-                ctx.fillText(line, PAD, y);
-                y += titleFontSize * 1.1;
-            }
-            y += 16;
-
-            ctx.fillStyle = palette.inkSoft;
-            ctx.font = `400 italic 28px Fraunces, Georgia, serif`;
-            ctx.fillText(attribution, PAD, y);
-            y += 28 + PAD;
-
-            if (transcript) {
-                ctx.strokeStyle = palette.divider;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(PAD, y - 24);
-                ctx.lineTo(W - PAD, y - 24);
-                ctx.stroke();
-
-                ctx.fillStyle = palette.ink;
-                ctx.font = `400 ${transcriptFontSize}px Inter, -apple-system, sans-serif`;
-                for (const line of transcriptLines) {
-                    ctx.fillText(line, PAD, y);
-                    y += lineHeight;
-                }
-                if (truncated) {
-                    ctx.fillStyle = palette.muted;
-                    ctx.font = `400 italic 22px Inter, -apple-system, sans-serif`;
-                    ctx.fillText('(transcript truncated)', PAD, y + 8);
-                }
-            }
-
-            ctx.fillStyle = palette.muted;
-            ctx.font = `500 22px ui-monospace, Menlo, monospace`;
-            ctx.textBaseline = 'bottom';
-            ctx.fillText('STORY POT', PAD, H - PAD);
-
-            const blob = await new Promise((resolve, reject) => {
-                canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/png');
-            });
-
-            const safeTitle = title.replace(/[^a-z0-9\-_ ]/gi, '').trim() || 'recording';
-            return new File([blob], `Story Pot — ${safeTitle}.png`, { type: 'image/png' });
-        } catch (err) {
-            console.warn('[storypot] Share image build failed:', err);
-            return null;
-        }
+    if ($('detailSendMediaBtn') && navigator.share && navigator.canShare) {
+        $('detailSendMediaBtn').hidden = false;
     }
-
-    function _setupSendMediaButton() {
-        const btn = $('detailSendMediaBtn');
-        if (!btn) return;
-        if (navigator.share && navigator.canShare) {
-            btn.hidden = false;
-        }
-    }
-    _setupSendMediaButton();
-
     $('detailSendMediaBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
         if (!rec) return;
-
         const person = store.getPersonById(rec.personId);
-        const title = rec.title || 'Story Pot recording';
-        const attribution = person ? `from ${person.name}` : 'from Story Pot';
-
-        let blobRecord = null;
-        try {
-            blobRecord = await archive.getBlob(rec.blobId);
-        } catch (err) {
-            console.warn('[storypot] Send media: blob load failed:', err);
-        }
-
+        const blobRecord = await archive.getBlob(rec.blobId).catch(() => null);
         if (!blobRecord || !blobRecord.blob) {
             showToast('No media file to send.');
             return;
         }
-
-        const filename = _filenameForRec(rec, blobRecord.mimeType || blobRecord.blob.type);
-        const mediaFile = new File([blobRecord.blob], filename, {
+        const mediaFile = new File([blobRecord.blob], _filenameForRec(rec, blobRecord.mimeType || blobRecord.blob.type), {
             type: blobRecord.mimeType || blobRecord.blob.type || 'audio/webm'
         });
-
         try {
             if (navigator.canShare({ files: [mediaFile] })) {
                 await navigator.share({
-                    title,
-                    text: attribution,
+                    title: rec.title || 'Story Pot recording',
+                    text: person ? `from ${person.name}` : 'from Story Pot',
                     files: [mediaFile]
                 });
                 showToast('Sent.');
                 return;
             }
-            showToast('This browser can\'t send the file directly. Try Download.');
+            showToast("This browser can't send the file directly. Try Download.");
         } catch (err) {
             if (err && err.name === 'AbortError') return;
-            console.warn('[storypot] Send media failed:', err);
             showToast('Could not send. Try Download instead.');
         }
     });
 
-    function _setupShareButton() {
-        const shareBtn = $('detailShareBtn');
-        if (!shareBtn) return;
-        if (navigator.share || (navigator.clipboard && navigator.clipboard.writeText)) {
-            shareBtn.hidden = false;
-        }
+    if ($('detailShareBtn') && (navigator.share || (navigator.clipboard && navigator.clipboard.writeText))) {
+        $('detailShareBtn').hidden = false;
     }
-    _setupShareButton();
-
     $('detailShareBtn').addEventListener('click', async () => {
         if (!_currentDetailRecId) return;
         const rec = store.getRecordingById(_currentDetailRecId);
         if (!rec) return;
-
         const person = store.getPersonById(rec.personId);
-        const category = store.getCategoryById(rec.categoryId);
         const title = rec.title || 'Story Pot recording';
         const attribution = person ? `from ${person.name}` : 'from Story Pot';
-        const pageUrl = window.location.href;
-
-        let photoDataUrl = null;
-        if (rec.photoBlobId) {
-            try {
-                const photoRec = await archive.getBlob(rec.photoBlobId);
-                if (photoRec && photoRec.blob) {
-                    photoDataUrl = await new Promise((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => resolve(reader.result);
-                        reader.onerror = () => reject(reader.error);
-                        reader.readAsDataURL(photoRec.blob);
-                    });
-                }
-            } catch (err) {
-                console.warn('[storypot] Share: photo load failed:', err);
-            }
-        }
-
-        const compositeImage = await _buildShareImage(rec, person, category, photoDataUrl);
-
-        const shareLines = [title];
-        if (category && category.name) shareLines.push(`(${category.name})`);
-        if (person && person.name) {
-            const dateStr = new Date(rec.createdAt || Date.now()).toLocaleDateString(undefined, {
-                year: 'numeric', month: 'long', day: 'numeric'
-            });
-            shareLines.push(`from ${person.name} · ${dateStr}`);
-        }
-        shareLines.push('');
-        if (rec.transcript && rec.transcript.trim()) {
-            shareLines.push(rec.transcript.trim());
-        }
-        shareLines.push('');
-        shareLines.push('— shared from Story Pot');
-        const richText = shareLines.join('\n');
-
-        if (compositeImage && navigator.share && navigator.canShare) {
-            try {
-                if (navigator.canShare({ files: [compositeImage] })) {
-                    await navigator.share({
-                        title,
-                        text: richText,
-                        files: [compositeImage]
-                    });
-                    showToast('Shared.');
-                    return;
-                }
-            } catch (err) {
-                if (err && err.name === 'AbortError') return;
-                console.warn('[storypot] Image share failed, trying URL share:', err);
-            }
-        }
-
+        const shareText = `${title} — ${attribution}\n${rec.transcript || ''}`.trim();
         if (navigator.share) {
             try {
-                await navigator.share({
-                    title,
-                    text: `${title} — ${attribution}\nListen on Story Pot:`,
-                    url: pageUrl
-                });
+                await navigator.share({ title, text: shareText, url: window.location.href });
                 showToast('Shared.');
                 return;
             } catch (err) {
                 if (err && err.name === 'AbortError') return;
-                console.warn('[storypot] URL share failed, trying clipboard:', err);
             }
         }
-
-        const shareText = `${title} — ${attribution}\nListen on Story Pot: ${pageUrl}`;
         try {
-            await navigator.clipboard.writeText(shareText);
-            showToast('Link copied to clipboard.');
-        } catch (err) {
-            console.warn('[storypot] Clipboard fallback failed:', err);
+            await navigator.clipboard.writeText(`${shareText}\n${window.location.href}`);
+            showToast('Copied to clipboard.');
+        } catch {
             showToast('Could not share. Try downloading instead.');
         }
     });
@@ -2540,25 +2312,16 @@ function init() {
 
         try {
             sessionStorage.setItem('storypot-dark.card-handoff', JSON.stringify(cardData));
-        } catch (err) {
-            console.warn('[storypot] Card handoff storage failed:', err);
+            window.location.href = 'card.html';
+        } catch {
             showToast('Card too large to share. Try without photo.');
-            return;
         }
-
-        window.location.href = 'card.html';
     });
-
-    const replacePhotoModal = $('replacePhotoModal');
 
     $('detailReplacePhotoBtn').addEventListener('click', () => {
-        if (!_currentDetailRecId) return;
-        replacePhotoModal.hidden = false;
+        if (_currentDetailRecId) replacePhotoModal.hidden = false;
     });
-
-    function _closeReplacePhotoModal() {
-        replacePhotoModal.hidden = true;
-    }
+    const _closeReplacePhotoModal = () => { replacePhotoModal.hidden = true; };
     $('replacePhotoCloseBtn').addEventListener('click', _closeReplacePhotoModal);
     $('replacePhotoCancelBtn').addEventListener('click', _closeReplacePhotoModal);
 
@@ -2568,71 +2331,43 @@ function init() {
         if (!rec) return;
         try {
             const photoBlobId = await archive.saveBlob(blob, blob.type || 'image/jpeg', 0);
-            if (rec.photoBlobId) {
-                try { await archive.deleteBlob(rec.photoBlobId); } catch {}
-            }
-            const updatedRec = store.updateRecording(rec.id, { photoBlobId, drivePhotoFileId: null });
-            const drive = window.FamilyManualDrive;
-            if (drive && updatedRec) {
-                if (!drive.isSignedIn()) {
-                    await drive.signIn('consent');
-                }
-                const uploadedRec = await drive.uploadRecordingMedia(updatedRec, { requireAuth: true });
-                const pushedIndex = await drive.pushIndex();
-                const syncedRec = (pushedIndex && Array.isArray(pushedIndex.recordings)
-                    ? pushedIndex.recordings.find(r => r.id === updatedRec.id)
-                    : null) || uploadedRec;
-                store.updateRecording(updatedRec.id, {
-                    drivePhotoFileId: syncedRec.drivePhotoFileId || uploadedRec.drivePhotoFileId || null
-                });
-            }
+            if (rec.photoBlobId) { try { await archive.deleteBlob(rec.photoBlobId); } catch {} }
+            const updatedRec = store.updateRecording(rec.id, {
+                photoBlobId,
+                drivePhotoFileId: null,
+                vaultSynced: false
+            });
+            await syncRecordingToVault(updatedRec, { promptSignIn: true });
             showToast('Photo updated & uploaded to Vault.');
-            _closeReplacePhotoModal();
-            openDetailModal(rec.id);
         } catch (err) {
             console.warn('[storypot] Replace photo Vault upload failed:', err);
-            showToast(`Photo saved locally; Vault upload failed: ${err.message || err}`, 5000);
+            showToast(`Photo saved locally; Vault sync failed: ${err.message || err}`, 5000);
+        } finally {
             _closeReplacePhotoModal();
             openDetailModal(rec.id);
         }
     }
-
-    let _replaceModeActive = false;
 
     $('replacePhotoTakeBtn').addEventListener('click', async () => {
         _replaceModeActive = true;
         _closeReplacePhotoModal();
         try {
             _cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-            const video = $('cameraVideo');
-            video.srcObject = _cameraStream;
+            $('cameraVideo').srcObject = _cameraStream;
             $('cameraModal').hidden = false;
         } catch (err) {
-            console.error('Camera access failed:', err);
-            const msg = err.name === 'NotAllowedError'
-                ? 'Camera access denied.'
-                : 'Could not open camera.';
-            showToast(msg);
             _replaceModeActive = false;
+            showToast(err && err.name === 'NotAllowedError' ? 'Camera access denied.' : 'Could not open camera.');
         }
     });
 
-    $('replacePhotoUploadBtn').addEventListener('click', () => {
-        $('replacePhotoUploadInput').click();
-    });
+    $('replacePhotoUploadBtn').addEventListener('click', () => $('replacePhotoUploadInput').click());
     $('replacePhotoUploadInput').addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         e.target.value = '';
-        try {
-            const resized = await _resizeImageBlob(file, 1200);
-            _closeReplacePhotoModal();
-            await _saveReplacementPhoto(resized);
-        } catch (err) {
-            console.warn('[storypot] Upload resize failed, using original:', err);
-            _closeReplacePhotoModal();
-            await _saveReplacementPhoto(file);
-        }
+        const blob = await _resizeImageBlob(file, 1200).catch(() => file);
+        await _saveReplacementPhoto(blob);
     });
 
     $('replacePhotoRemoveBtn').addEventListener('click', async () => {
@@ -2640,152 +2375,21 @@ function init() {
         const rec = store.getRecordingById(_currentDetailRecId);
         if (!rec) return;
         try {
-            if (rec.photoBlobId) {
-                try { await archive.deleteBlob(rec.photoBlobId); } catch {}
-            }
-            store.updateRecording(rec.id, { photoBlobId: null, drivePhotoFileId: null });
-            if (window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn()) {
-                await window.FamilyManualDrive.pushIndex();
+            if (rec.photoBlobId) { try { await archive.deleteBlob(rec.photoBlobId); } catch {} }
+            store.updateRecording(rec.id, { photoBlobId: null, drivePhotoFileId: null, vaultSynced: false });
+            const drive = getDrive();
+            if (drive && drive.isSignedIn()) {
+                await drive.pushIndex();
+                store.updateRecording(rec.id, { vaultSynced: true });
             }
             showToast('Photo removed.');
-            _closeReplacePhotoModal();
-            openDetailModal(rec.id);
         } catch (err) {
             console.warn('[storypot] Remove photo failed:', err);
-            showToast('Could not remove photo.');
+            showToast('Photo removed locally; Vault sync failed.');
+        } finally {
+            _closeReplacePhotoModal();
+            openDetailModal(rec.id);
         }
-    });
-
-    function _resizeImageBlob(blob, maxEdge) {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => {
-                let w = img.naturalWidth, h = img.naturalHeight;
-                if (w > maxEdge || h > maxEdge) {
-                    if (w > h) { h = Math.round(h * maxEdge / w); w = maxEdge; }
-                    else { w = Math.round(w * maxEdge / h); h = maxEdge; }
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = w; canvas.height = h;
-                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-                const byteString = atob(dataUrl.split(',')[1]);
-                const ab = new ArrayBuffer(byteString.length);
-                const ia = new Uint8Array(ab);
-                for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-                resolve(new Blob([ab], { type: 'image/jpeg' }));
-                URL.revokeObjectURL(img.src);
-            };
-            img.onerror = () => reject(new Error('Image load failed'));
-            img.src = URL.createObjectURL(blob);
-        });
-    }
-
-    const _origShowPhotoPreview = _showPhotoPreview;
-    _showPhotoPreview = function(blob) {
-        if (_replaceModeActive) {
-            _replaceModeActive = false;
-            _saveReplacementPhoto(blob);
-            return;
-        }
-        _origShowPhotoPreview(blob);
-    };
-
-    let _editingPersonId = null;
-
-    function openEditPersonModal(personId) {
-        const person = store.getPersonById(personId);
-        if (!person) return;
-        _editingPersonId = personId;
-        const modal = $('personModal');
-        $('personModalTitle').textContent = modeLabel('editPersonTitle');
-        $('personName').value = person.name || '';
-        $('personRelation').value = person.relation || '';
-        Array.from(swatchRow.querySelectorAll('.swatch')).forEach(s => {
-            s.classList.toggle('is-active', s.dataset.color === person.color);
-        });
-        if (!swatchRow.querySelector('.swatch.is-active')) {
-            swatchRow.querySelector('.swatch').classList.add('is-active');
-        }
-        $('personDeleteBtn').hidden = false;
-        $('personNameHint').hidden = true;
-        modal.hidden = false;
-        $('personName').focus();
-    }
-
-    const _origClosePerson = closePersonModal;
-    closePersonModal = function() {
-        _origClosePerson();
-        _editingPersonId = null;
-        $('personModalTitle').textContent = modeLabel('addPersonTitle');
-        $('personDeleteBtn').hidden = true;
-    };
-    $('personCloseBtn').addEventListener('click', () => {
-        _editingPersonId = null;
-        $('personModalTitle').textContent = modeLabel('addPersonTitle');
-        $('personDeleteBtn').hidden = true;
-    });
-    $('personCancelBtn').addEventListener('click', () => {
-        _editingPersonId = null;
-        $('personModalTitle').textContent = modeLabel('addPersonTitle');
-        $('personDeleteBtn').hidden = true;
-    });
-
-    peopleRow.addEventListener('click', (e) => {
-        const editBtn = e.target.closest('.person-edit-btn');
-        if (editBtn) {
-            e.stopPropagation();
-            const cell = editBtn.closest('.person-cell');
-            if (cell && cell.dataset.personId) {
-                openEditPersonModal(cell.dataset.personId);
-            }
-        }
-    });
-
-    personForm.addEventListener('submit', (e) => {
-        if (!_editingPersonId) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const name = $('personName').value.trim();
-        const relation = $('personRelation').value.trim();
-        const colorBtn = swatchRow.querySelector('.swatch.is-active');
-        const color = colorBtn ? colorBtn.dataset.color : '#7C8FFF';
-        if (!name) {
-            $('personName').focus();
-            return;
-        }
-        const dup = store.getPeople().find(p =>
-            p.id !== _editingPersonId &&
-            String(p.name || '').trim().toLowerCase() === name.toLowerCase()
-        );
-        if (dup) {
-            $('personNameHint').hidden = false;
-            $('personName').focus();
-            return;
-        }
-        store.updatePerson(_editingPersonId, { name, relation, color });
-        _editingPersonId = null;
-        $('personModalTitle').textContent = modeLabel('addPersonTitle');
-        $('personDeleteBtn').hidden = true;
-        personModal.hidden = true;
-        showToast('Person updated.');
-    }, true);
-
-    $('personDeleteBtn').addEventListener('click', () => {
-        if (!_editingPersonId) return;
-        const person = store.getPersonById(_editingPersonId);
-        if (!person) return;
-        const recCount = store.getRecordings().filter(r => r.personId === _editingPersonId).length;
-        const msg = recCount > 0
-            ? `Delete ${person.name}? Their ${recCount} recording${recCount === 1 ? '' : 's'} will stay but show as "unknown."`
-            : `Delete ${person.name}?`;
-        if (!confirm(msg)) return;
-        store.removePerson(_editingPersonId);
-        _editingPersonId = null;
-        $('personModalTitle').textContent = modeLabel('addPersonTitle');
-        $('personDeleteBtn').hidden = true;
-        personModal.hidden = true;
-        showToast('Person deleted.');
     });
 
     if ('serviceWorker' in navigator) {
@@ -2800,9 +2404,3 @@ if (document.readyState === 'loading') {
 } else {
     init();
 }
-```[cite: 5, 7]
-
-What this changes for your commit description:
-- Locks `recStopBtn` against double-clicks and blocks closing the recorder modal until Google sign-in (if needed), `uploadRecordingMedia()`, and `pushIndex()` complete[cite: 5, 7].
-- Persists the returned `driveMediaFileId` and `drivePhotoFileId` back into `store.updateRecording()` and surfaces explicit upload errors instead of silently falling back to a local-only toast[cite: 5, 7].
-- Updates `_saveReplacementPhoto()` to require auth, await Vault media + index upload, sync `drivePhotoFileId`, and push the index on photo removal[cite: 5, 7].
