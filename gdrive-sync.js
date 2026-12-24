@@ -259,6 +259,68 @@
         return created.id;
     }
 
+    async function moveDriveFileToFolder(fileId, targetParentId) {
+        if (!fileId || !targetParentId) return null;
+        const metaRes = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,parents`
+        );
+        if (!metaRes.ok) throw new Error(`Drive item lookup failed (${metaRes.status})`);
+        const meta = await metaRes.json();
+        const currentParents = Array.isArray(meta.parents) ? meta.parents : [];
+        if (currentParents.length === 1 && currentParents[0] === targetParentId) {
+            return meta;
+        }
+
+        const params = new URLSearchParams({ addParents: targetParentId });
+        const removeParents = currentParents.filter(p => p && p !== targetParentId);
+        if (removeParents.length > 0) {
+            params.set('removeParents', removeParents.join(','));
+        }
+
+        const patchRes = await driveFetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?${params.toString()}&fields=id,parents`,
+            { method: 'PATCH' }
+        );
+        if (!patchRes.ok) throw new Error(`Drive move failed (${patchRes.status})`);
+        return patchRes.json();
+    }
+
+    async function moveRecordingToDeleted(rec) {
+        if (!rec) return null;
+        if (!isSignedIn()) {
+            await signIn('');
+        }
+
+        const deletedFolderId = await getOrCreateSubfolder('Deleted', VAULT_FOLDER_ID);
+
+        if (rec.driveFolderId) {
+            await moveDriveFileToFolder(rec.driveFolderId, deletedFolderId);
+            for (const key of Array.from(folderIdCache.keys())) {
+                if (folderIdCache.get(key) === rec.driveFolderId) {
+                    folderIdCache.delete(key);
+                }
+            }
+            return { movedFolderId: rec.driveFolderId, deletedFolderId };
+        }
+
+        const fallbackIds = [
+            rec.driveMediaFileId,
+            rec.drivePhotoFileId,
+            rec.driveTranscriptFileId
+        ].filter(Boolean);
+
+        const movedIds = [];
+        for (const fileId of fallbackIds) {
+            try {
+                await moveDriveFileToFolder(fileId, deletedFolderId);
+                movedIds.push(fileId);
+            } catch (err) {
+                console.warn('[gdrive-sync] Fallback move failed for file', fileId, err);
+            }
+        }
+        return { movedFileIds: movedIds, deletedFolderId };
+    }
+
     async function downloadJsonFile(fileId) {
         const res = await driveFetch(
             `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`
@@ -686,6 +748,7 @@
         schedulePushIndex,
         syncVault,
         uploadRecordingMedia,
+        moveRecordingToDeleted,
         uploadBlobFile,
         onAuthChange: (fn) => authListeners.add(fn),
         getLastError: () => lastSyncError
