@@ -173,7 +173,7 @@
         card.appendChild(photoWrap);
 
         getBlob(latestRec.photoBlobId).then(record => {
-            if (record && record.blob) {
+            if (record && record.blob && card.isConnected) {
                 img.src = URL.createObjectURL(record.blob);
             }
         }).catch(err => console.warn('[home] Photo load failed:', err));
@@ -209,6 +209,7 @@
     /* ─── Gallery overlay — opens when user taps a multi-photo card ─── */
     function openGallery(slot, recordings) {
         const people = loadJSON(KEY_PEOPLE, []);
+        const objectUrls = [];
 
         const overlay = document.createElement('div');
         overlay.className = 'home-gallery-overlay';
@@ -258,8 +259,10 @@
             tile.appendChild(tilePhotoWrap);
 
             getBlob(rec.photoBlobId).then(record => {
-                if (record && record.blob) {
-                    tileImg.src = URL.createObjectURL(record.blob);
+                if (record && record.blob && overlay.isConnected) {
+                    const url = URL.createObjectURL(record.blob);
+                    objectUrls.push(url);
+                    tileImg.src = url;
                 }
             }).catch(err => console.warn('[home] Gallery photo load failed:', err));
 
@@ -288,6 +291,9 @@
         document.body.classList.add('gallery-open');
 
         function close() {
+            objectUrls.forEach(url => {
+                try { URL.revokeObjectURL(url); } catch {}
+            });
             document.body.classList.remove('gallery-open');
             if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
             document.removeEventListener('keydown', onKey);
@@ -339,9 +345,22 @@
         container.appendChild(wrapper);
     }
 
+    let authBound = false;
+    function bindDriveRefresh() {
+        if (authBound) return;
+        const drive = window.FamilyManualDrive;
+        if (drive && typeof drive.onAuthChange === 'function') {
+            authBound = true;
+            drive.onAuthChange((signedIn) => {
+                if (signedIn) render();
+            });
+        }
+    }
+
     function init() {
         applyMode();
         render();
+        bindDriveRefresh();
     }
 
     if (document.readyState === 'loading') {
@@ -351,9 +370,13 @@
     }
 
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') render();
+        if (document.visibilityState === 'visible') {
+            bindDriveRefresh();
+            render();
+        }
     });
 
+    window.FamilyManualHomeRender = render;
     window.StoryPotMode = { get: activeMode, apply: applyMode };
 
 })();
