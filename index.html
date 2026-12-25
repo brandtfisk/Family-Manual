@@ -8,14 +8,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Family Manual — Record recipes, songs, and stories</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="booknotelogo.png">
-<link rel="apple-touch-icon" href="booknotelogo.png">
+<link rel="icon" href="booknotelogo.jpeg">
+<link rel="apple-touch-icon" href="booknotelogo.jpeg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <style>
   html.vault-locked #appShell { display: none !important; }
+  html:not(.vault-locked) #vaultLockGate { display: none !important; }
   .vault-lock-gate {
     min-height: 100dvh;
     display: grid;
@@ -50,7 +51,7 @@
   }
   .vault-lock-copy {
     margin: 0 0 20px;
-    color: var(--c-muted);
+    color: var(--c-ink-soft);
     font-size: 0.95rem;
     line-height: 1.5;
   }
@@ -88,7 +89,7 @@
 <body>
 <section class="vault-lock-gate" id="vaultLockGate" aria-label="Vault sign-in">
   <div class="vault-lock-card">
-    <img src="booknotelogo2.png" alt="Family Manual" class="vault-lock-logo">
+    <img src="booknotelogo.jpeg" alt="Family Manual" class="vault-lock-logo">
     <h1 class="vault-lock-title">Family Manual</h1>
     <p class="vault-lock-copy">Sign in with Google to unlock and sync the family memory vault.</p>
     <button type="button" class="btn btn-solid" id="googleSignInBtn">Sign in with Google</button>
@@ -102,7 +103,7 @@
   <!-- Masthead -->
   <header class="masthead">
     <div class="masthead-brand">
-      <img src="booknotelogo2.png" alt="Family Manual" class="masthead-logo" id="masthead-logo">
+      <img src="booknotelogo.jpeg" alt="Family Manual" class="masthead-logo" id="masthead-logo">
       <div class="masthead-text">
         <span class="masthead-title">Family Manual</span>
         <span class="masthead-tag" data-mode-label="tagline">A family memory archive</span>
@@ -123,7 +124,7 @@
     <h1 class="hero-title">Their voice,<br><em>kept</em>.</h1>
     <p class="hero-sub">Record a recipe, a song, or a story before it fades. Everything stays on this device, and you can also transcribe what they say.</p>
     <div class="hero-actions">
-      <a href="album.html" class="hero-secondary-link">Grandma’s photo album &rarr;</a>
+      <a href="recorder.html" class="hero-secondary-link">Open Vault Recorder &rarr;</a>
       <a href="game.html" class="hero-secondary-link">Play Reel Rolls &rarr;</a>
     </div>
   </section>
@@ -501,7 +502,7 @@
 </div>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="gdrive-sync.js"></script>
-<script src="app.js"></script>
+<script src="gdrive-sync.js?v=38"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>
