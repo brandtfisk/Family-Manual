@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'family-manual-v36';
+const CACHE_VERSION = 'family-manual-v37';
 const ASSETS = [
     './',
     './index.html',
@@ -8,13 +8,16 @@ const ASSETS = [
     './home.js',
     './gdrive-sync.js',
     './recorder.html',
+    './game.html',
+    './game.js',
     './style.css',
     './app.js',
     './card.html',
     './manifest.json',
     './booknotelogo.png',
     './booknotelogo2.png',
-    './twobookslogo.png'
+    './twobookslogo.png',
+    './Reel Rolls Logo.png'
 ];
 
 self.addEventListener('install', (event) => {
