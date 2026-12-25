@@ -619,16 +619,6 @@ body {
 
 /* ──────────────────────────────────────────────────────────────
    FAB TOOLTIP — "Record" label
-   ──────────────────────────────────────────────────────────────
-   First-time users see only a single dot on the FAB and don't
-   know it's the record button. This tooltip appears on hover
-   (desktop), focus (keyboard), and tap (touch — because touch
-   triggers :hover on most mobile browsers) so the button's
-   purpose is always discoverable.
-
-   Built as a pseudo-element using data-tooltip="Record" on the
-   button. No JavaScript needed. The arrow is a second pseudo-
-   element forming a small triangle below the bubble.
    ────────────────────────────────────────────────────────────── */
 .fab[data-tooltip] { position: fixed; }
 
@@ -641,7 +631,6 @@ body {
   transition: opacity 0.18s var(--ease-snap), transform 0.18s var(--ease-snap);
 }
 
-/* Tooltip bubble */
 .fab[data-tooltip]::before {
   content: attr(data-tooltip);
   bottom: calc(100% + 12px);
@@ -660,7 +649,6 @@ body {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
-/* Tooltip arrow */
 .fab[data-tooltip]::after {
   content: '';
   bottom: calc(100% + 6px);
@@ -673,7 +661,6 @@ body {
   border-top: 6px solid var(--c-ink);
 }
 
-/* Show on hover, focus, or active (covers touch on most devices) */
 .fab[data-tooltip]:hover::before,
 .fab[data-tooltip]:hover::after,
 .fab[data-tooltip]:focus-visible::before,
@@ -790,9 +777,6 @@ body {
 
 .modal-backdrop[hidden] { display: none !important; }
 
-/* Camera modal opens from INSIDE the recording setup (.rec-modal at z-index 200),
-   so it must stack above it. Same for any modal that can open from within
-   the recording flow. */
 #cameraModal { z-index: 300; }
 
 @keyframes fadeIn {
@@ -873,7 +857,6 @@ body {
    v2 FEATURES — detail action buttons, pencil edit, etc.
    ─────────────────────────────────────────────────────── */
 
-/* Group of icon+text buttons inside detail actions */
 .detail-actions-group {
   display: flex;
   flex-wrap: wrap;
@@ -881,7 +864,6 @@ body {
   align-items: center;
 }
 
-/* Small icon+text buttons used in the detail action row */
 .btn-icon-text {
   display: inline-flex;
   align-items: center;
@@ -895,6 +877,7 @@ body {
   color: var(--c-ink-soft);
   transition: all 0.15s ease;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .btn-icon-text:hover,
@@ -912,7 +895,6 @@ body {
   white-space: nowrap;
 }
 
-/* Pencil edit button on person avatars */
 .person-cell {
   position: relative;
 }
@@ -950,11 +932,8 @@ body {
   pointer-events: none;
 }
 
-/* The Add person cell shouldn't show the edit pencil (no data-personId).
-   buildAddPersonCell doesn't add the pencil so this is just defensive. */
 .person-add .person-edit-btn { display: none; }
 
-/* Stack the detail actions group on small screens so they don't crowd */
 @media (max-width: 540px) {
   .modal-actions--space {
     flex-direction: column;
@@ -1562,6 +1541,31 @@ body {
   border: 1px solid var(--c-divider);
 }
 
+.album-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-1);
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--c-paper-2);
+  border: 1px solid var(--c-divider);
+  flex-wrap: wrap;
+}
+
+.album-link-label {
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  color: var(--c-ink-soft);
+}
+
+.album-link-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
 .camera-modal { max-width: 600px; }
 
 .camera-stage {
@@ -1764,38 +1768,18 @@ body {
 
 /* ════════════════════════════════════════════════════════════════
    TEAM ARCHIVE — LIGHT MODE OVERRIDES (recorder.html + card.html)
-   ─────────────────────────────────────────────────────────────────
-   When the user toggles to Team Archive, app.js adds the class
-   `mode-team` to <body>. The selectors below ONLY apply when that
-   class is present, so Family Archive stays dark and unchanged.
-
-   Same strategy as home.css: redefine the color variables and
-   every component re-skins itself. The variable names differ from
-   home.css (--c-paper here vs --paper there) because the two
-   stylesheets were authored independently — that's fine, we just
-   match each file's own naming.
-
-   Indigo accent (--c-accent) is intentionally NOT overridden so
-   the brand color stays consistent between Family and Team modes.
    ════════════════════════════════════════════════════════════════ */
 body.mode-team {
-  /* Surfaces: Variant B — Studio Gray (true neutral mid-gray) */
-  --c-paper:           #D9D9D9;   /* page background */
-  --c-paper-2:         #E8E8E8;   /* card / panel background */
-  --c-paper-3:         #CDCDCD;   /* deepest surface (e.g. inputs, tiles) */
-  --c-divider:         #B8B8B8;   /* hairline borders */
-  --c-divider-strong:  #9F9F9F;   /* stronger borders (focus rings, dividers) */
+  --c-paper:           #D9D9D9;
+  --c-paper-2:         #E8E8E8;
+  --c-paper-3:         #CDCDCD;
+  --c-divider:         #B8B8B8;
+  --c-divider-strong:  #9F9F9F;
 
-  /* Ink: from near-white to near-black */
-  --c-ink:             #1A1A1A;   /* primary text */
-  --c-ink-soft:        #4A4A4A;   /* secondary text */
-  --c-muted:           #7A7A7A;   /* tertiary text / captions */
+  --c-ink:             #1A1A1A;
+  --c-ink-soft:        #4A4A4A;
+  --c-muted:           #7A7A7A;
 
-  /* Card shadow: softer on the slightly darker surface, but still
-     present enough to give cards lift. Tuned for Studio Gray. */
   --shadow-card: 0 4px 24px rgba(20, 20, 20, 0.10);
   --shadow-soft: 0 1px 0 rgba(0, 0, 0, 0.05);
-
-  /* Accent (--c-accent, --c-accent-deep, --c-accent-soft) and status
-     colors (--c-danger, --c-success) are intentionally NOT overridden. */
 }
