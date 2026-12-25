@@ -475,6 +475,7 @@ function createPersonStore() {
                 durationMs: rec.durationMs || 0,
                 transcript: String(rec.transcript || ''),
                 photoBlobId: rec.photoBlobId || null,
+                game: rec.game || null,
                 driveFolderId: rec.driveFolderId || null,
                 driveMediaFileId: rec.driveMediaFileId || null,
                 drivePhotoFileId: rec.drivePhotoFileId || null,
@@ -824,7 +825,8 @@ function createSearchIndex() {
                     rec.transcript || '',
                     person ? person.name : '',
                     person ? person.relation : '',
-                    category ? category.name : ''
+                    category ? category.name : '',
+                    rec.game ? rec.game.deckName || '' : ''
                 ].join(' ').toLowerCase();
 
                 return haystack.includes(q);
@@ -934,6 +936,7 @@ function init() {
     let _recTimerHandle  = null;
     let _recWaveBars     = null;
     let _recPhotoBlob    = null;
+    let _recGameMeta     = null;
     let _cameraStream    = null;
     let _replaceModeActive = false;
     let _editingPersonId = null;
@@ -994,6 +997,7 @@ function init() {
         const person = store.getPersonById(rec.personId);
         $('flipAttribution').textContent =
             (person ? `from ${person.name}` : '') +
+            (rec.game && rec.game.deckName ? ` · Reel Rolls (${rec.game.deckName})` : '') +
             (rec.createdAt ? ` · ${formatDate(rec.createdAt)}` : '') +
             (rec.vaultSynced ? ' · Vault synced' : ' · Local only');
     }
@@ -1128,7 +1132,7 @@ function init() {
             pill.className = 'recording-cat-pill';
             pill.style.background = category.color;
             if (isLightOnColor(category.color)) pill.style.color = 'var(--c-paper)';
-            pill.textContent = category.name;
+            pill.textContent = rec.game && rec.game.deckName ? `Reel Rolls · ${rec.game.deckName}` : category.name;
             middle.appendChild(pill);
         }
 
@@ -1728,11 +1732,11 @@ function init() {
 
     function openRecordingSetup() {
         _recPersonId = null;
-        _recCategoryId = 'recipe';
+        _recCategoryId = _recGameMeta && store.getCategoryById('story') ? 'story' : 'recipe';
         _recMode = 'audio';
         _recTranscribeOn = transcriber.isSupported();
         _recPhotoBlob = null;
-        recTitle.value = '';
+        recTitle.value = _recGameMeta && _recGameMeta.prompt ? _recGameMeta.prompt : '';
         recTimer.textContent = '00:00';
         $('recPauseBtn').textContent = '⏸';
         $('recPauseBtn').setAttribute('aria-label', 'Pause');
@@ -1844,6 +1848,7 @@ function init() {
         recModal.hidden = true;
         recVideo.srcObject = null;
         recTranscript.textContent = '';
+        _recGameMeta = null;
     }
 
     document.querySelectorAll('.mode-btn').forEach(btn => {
@@ -1988,17 +1993,24 @@ function init() {
                 durationMs,
                 transcript,
                 photoBlobId,
+                game: _recGameMeta ? {
+                    deckId: _recGameMeta.deckId,
+                    deckName: _recGameMeta.deckName,
+                    roll: _recGameMeta.roll
+                } : null,
                 vaultSynced: false
             });
 
             await syncRecordingToVault(savedRec, { promptSignIn: true });
 
+            _recGameMeta = null;
             recModal.hidden = true;
             recVideo.srcObject = null;
             recTranscript.textContent = '';
             showToast('Saved & uploaded to Family Manual Vault.');
         } catch (err) {
             console.error('[storypot] Recording save/Vault sync failed:', err);
+            _recGameMeta = null;
             recModal.hidden = true;
             recVideo.srcObject = null;
             recTranscript.textContent = '';
@@ -2054,7 +2066,9 @@ function init() {
         const category = store.getCategoryById(rec.categoryId);
 
         const pill = $('flipCatPill');
-        pill.textContent = category ? category.name : 'RECORDING';
+        pill.textContent = rec.game && rec.game.deckName
+            ? `Reel Rolls · ${rec.game.deckName}`
+            : (category ? category.name : 'RECORDING');
         if (category) {
             pill.style.background = category.color;
             pill.style.color = isLightOnColor(category.color) ? 'var(--c-paper)' : 'var(--c-ink)';
@@ -2449,6 +2463,18 @@ function init() {
             openDetailModal(rec.id);
         }
     });
+
+    try {
+        const rawHandoff = sessionStorage.getItem('storypot-dark.game-handoff');
+        if (rawHandoff) {
+            sessionStorage.removeItem('storypot-dark.game-handoff');
+            const handoff = JSON.parse(rawHandoff);
+            if (handoff && handoff.prompt) {
+                _recGameMeta = handoff;
+                openRecordingSetup();
+            }
+        }
+    } catch {}
 
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(err => {
