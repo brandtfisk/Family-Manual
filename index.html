@@ -1,777 +1,507 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" class="vault-locked">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>Family Manual</title>
-<meta name="theme-color" content="#0A0A0A" />
-
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Family Manual — Record recipes, songs, and stories</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="booknotelogo.png">
+<link rel="apple-touch-icon" href="booknotelogo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-<link rel="stylesheet" href="home.css" />
-
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" href="booknotelogo.png">
-<script src="https://accounts.google.com/gsi/client" async defer></script>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 <style>
-  html.vault-locked,
-  html.vault-locked body {
-    overflow: hidden !important;
-    height: 100dvh !important;
-    overscroll-behavior: none;
-  }
+  html.vault-locked #appShell { display: none !important; }
   .vault-lock-gate {
-    position: fixed !important;
-    inset: 0 !important;
-    z-index: 2147483647 !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
     padding: 24px;
-    overflow-y: auto;
-    background: #0A0A0A;
-    color: #F5F5F5;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-  .vault-lock-gate[hidden] {
-    display: none !important;
+    background: var(--c-paper);
+    color: var(--c-ink);
   }
   .vault-lock-card {
     width: 100%;
     max-width: 420px;
-    padding: 32px 28px;
+    background: var(--c-paper-2);
+    border: 1px solid var(--c-divider);
     border-radius: 16px;
-    background: #141414;
-    border: 1px solid #262626;
+    padding: 32px 28px;
     text-align: center;
+    box-shadow: var(--shadow-card);
   }
-  .vault-lock-card h1 {
-    margin: 0 0 10px;
-    font-family: 'Fraunces', Georgia, serif;
-    font-size: 2rem;
+  .vault-lock-logo {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    margin: 0 auto 16px;
+    display: block;
+    border-radius: 14px;
+  }
+  .vault-lock-title {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
     font-weight: 600;
   }
-  .vault-lock-card p {
-    margin: 0 0 22px;
-    color: #B3B3B3;
+  .vault-lock-copy {
+    margin: 0 0 20px;
+    color: var(--c-muted);
     font-size: 0.95rem;
     line-height: 1.5;
   }
-  .vault-lock-btn {
-    width: 100%;
-    padding: 13px 18px;
-    border: 0;
-    border-radius: 10px;
-    background: #F5F5F5;
-    color: #0A0A0A;
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
+  .vault-lock-status {
+    margin: 14px 0 0;
+    font-size: 0.85rem;
+    color: var(--c-muted);
+    min-height: 1.2em;
   }
-  .vault-lock-btn:disabled {
-    opacity: 0.6;
-    cursor: wait;
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 12px;
   }
-  .vault-topbar-btn {
-    font-family: ui-monospace, 'JetBrains Mono', monospace;
-    font-weight: 500;
-    font-size: 0.68rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    padding: 6px 12px;
+  .hero-secondary-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
     border-radius: 999px;
-    border: 1px solid #2A2A2A;
-    background: #161616;
-    color: #A8A8A8;
-    cursor: pointer;
-    transition: all 0.15s ease;
+    border: 1px solid var(--c-divider);
+    background: var(--c-paper-2);
+    color: var(--c-ink);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
   }
-  .vault-topbar-btn:hover {
-    color: #7C8FFF;
-    border-color: #7C8FFF;
+  .hero-secondary-link:hover {
+    border-color: var(--c-accent);
   }
 </style>
 </head>
-<body class="vault-locked">
-<div id="vaultLockGate" class="vault-lock-gate" role="dialog" aria-modal="true" aria-labelledby="vaultLockTitle">
+<body>
+<section class="vault-lock-gate" id="vaultLockGate" aria-label="Vault sign-in">
   <div class="vault-lock-card">
-    <h1 id="vaultLockTitle">Family Manual Vault</h1>
-    <p id="vaultLockStatus">Sign in with Google to load and save entries in the shared family vault.</p>
-    <button type="button" id="vaultGateSignInBtn" class="vault-lock-btn">Sign in with Google</button>
+    <img src="booknotelogo2.png" alt="Family Manual" class="vault-lock-logo">
+    <h1 class="vault-lock-title">Family Manual</h1>
+    <p class="vault-lock-copy">Sign in with Google to unlock and sync the family memory vault.</p>
+    <button type="button" class="btn btn-solid" id="googleSignInBtn">Sign in with Google</button>
+    <p class="vault-lock-status" id="vaultLockStatus">Checking Google Drive vault session…</p>
+  </div>
+</section>
+
+<div class="app-shell" id="appShell" hidden>
+<main class="stage">
+
+  <!-- Masthead -->
+  <header class="masthead">
+    <div class="masthead-brand">
+      <img src="booknotelogo2.png" alt="Family Manual" class="masthead-logo" id="masthead-logo">
+      <div class="masthead-text">
+        <span class="masthead-title">Family Manual</span>
+        <span class="masthead-tag" data-mode-label="tagline">A family memory archive</span>
+      </div>
+    </div>
+    <div class="masthead-actions">
+      <div class="mode-toggle" role="group" aria-label="Archive mode" style="display:none" hidden>
+        <button type="button" class="mode-toggle-btn mode-toggle-btn--active" data-mode="family" aria-pressed="true">Family</button>
+        <button type="button" class="mode-toggle-btn" data-mode="team" aria-pressed="false">Team</button>
+      </div>
+      <button type="button" class="btn btn-ghost" id="addPersonBtn">+ <span data-mode-label="addPerson">Add person</span></button>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <p class="hero-eyebrow">Living archive</p>
+    <h1 class="hero-title">Their voice,<br><em>kept</em>.</h1>
+    <p class="hero-sub">Record a recipe, a song, or a story before it fades. Everything stays on this device, and you can also transcribe what they say.</p>
+    <div class="hero-actions">
+      <a href="album.html" class="hero-secondary-link">Grandma’s photo album &rarr;</a>
+      <a href="game.html" class="hero-secondary-link">Play Reel Rolls &rarr;</a>
+    </div>
+  </section>
+
+  <!-- Search -->
+  <section class="search-section" aria-label="Search archive">
+    <div class="search-box">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input type="search" class="search-input" id="searchInput" placeholder="Search recipes, songs, people, transcripts…" autocomplete="off" spellcheck="false">
+      <button type="button" class="search-clear" id="searchClear" aria-label="Clear search" hidden>✕</button>
+    </div>
+  </section>
+
+  <!-- People strip -->
+  <section class="people-section" aria-label="People">
+    <div class="section-head">
+      <h2 class="section-title" data-mode-label="family">Family</h2>
+      <span class="section-count" id="vaultStatusLine">Vault locked</span>
+    </div>
+    <div class="people-row" id="peopleRow"></div>
+  </section>
+
+  <!-- Category filter -->
+  <section class="filter-section" aria-label="Filter by category">
+    <div class="filter-row">
+      <button type="button" class="filter-btn is-active" data-cat="all">Everything</button>
+      <button type="button" class="btn btn-ghost" id="addCategoryBtn" style="padding: 8px 14px; font-size: var(--fs-xs);">+ New category</button>
+    </div>
+  </section>
+
+  <!-- Recordings list -->
+  <section class="recordings-section" aria-label="Recordings">
+    <div class="section-head">
+      <h2 class="section-title">Recordings</h2>
+      <div class="section-head-right">
+        <div class="view-toggle" role="group" aria-label="View mode">
+          <button type="button" class="view-toggle-btn is-active" id="viewListBtn" data-view="list" aria-pressed="true" title="List view">List</button>
+          <button type="button" class="view-toggle-btn" id="viewGridBtn" data-view="grid" aria-pressed="false" title="Grid view">Grid</button>
+        </div>
+        <span class="section-count" id="recordingsCount"></span>
+      </div>
+    </div>
+    <div class="recordings-list" id="recordingsList"></div>
+
+    <!-- Empty state -->
+    <div class="empty-state" id="emptyState" hidden>
+      <div class="empty-mark" aria-hidden="true"></div>
+      <p class="empty-title">No recordings yet</p>
+      <p class="empty-copy">Tap the red button to record your first recipe, song, or story.</p>
+    </div>
+  </section>
+
+  <!-- Storage meter -->
+  <section class="storage-section" id="storageSection" hidden>
+    <div class="storage-row">
+      <span>Stored on this device</span>
+      <span id="storageValue">0 MB</span>
+    </div>
+    <div class="storage-track">
+      <div class="storage-fill" id="storageFill" style="width: 0%"></div>
+    </div>
+  </section>
+
+</main>
+</div>
+
+<!-- Floating record button -->
+<button type="button" class="fab" id="fabBtn" aria-label="Record a memory">
+  <span class="fab-tooltip" aria-hidden="true">Record</span>
+  <span class="fab-dot" aria-hidden="true"></span>
+</button>
+
+<!-- Toast -->
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- ═════════════ MODAL: Add / Edit Person ═════════════ -->
+<div class="modal-backdrop" id="personModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="personModalTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="personModalTitle" data-mode-label="addPersonTitle">Add person</h2>
+      <button type="button" class="modal-close" id="personCloseBtn" aria-label="Close">✕</button>
+    </div>
+    <form class="modal-body" id="personForm">
+      <div class="field">
+        <label class="label" for="personName">Name</label>
+        <input type="text" class="input" id="personName" placeholder="e.g. Grandma Rose" required maxlength="60">
+        <p class="field-hint" id="personNameHint" hidden>Already in your family list.</p>
+      </div>
+      <div class="field">
+        <label class="label" for="personRelation">Relationship <span class="label-opt">(optional)</span></label>
+        <input type="text" class="input" id="personRelation" placeholder="e.g. Mother's mother" maxlength="60">
+      </div>
+      <div class="field">
+        <span class="label">Color</span>
+        <div class="swatch-row" id="swatchRow">
+          <button type="button" class="swatch is-active" data-color="#7C8FFF" style="background:#7C8FFF" aria-label="Periwinkle"></button>
+          <button type="button" class="swatch" data-color="#FFB347" style="background:#FFB347" aria-label="Amber"></button>
+          <button type="button" class="swatch" data-color="#5DD39E" style="background:#5DD39E" aria-label="Mint"></button>
+          <button type="button" class="swatch" data-color="#FF6B9D" style="background:#FF6B9D" aria-label="Rose"></button>
+          <button type="button" class="swatch" data-color="#C084FC" style="background:#C084FC" aria-label="Lavender"></button>
+          <button type="button" class="swatch" data-color="#38BDF8" style="background:#38BDF8" aria-label="Sky"></button>
+          <button type="button" class="swatch" data-color="#F87171" style="background:#F87171" aria-label="Coral"></button>
+          <button type="button" class="swatch" data-color="#FACC15" style="background:#FACC15" aria-label="Gold"></button>
+        </div>
+      </div>
+      <div class="modal-foot modal-foot--split">
+        <button type="button" class="btn btn-danger-ghost" id="personDeleteBtn" hidden>Delete</button>
+        <div class="modal-foot-actions">
+          <button type="button" class="btn btn-ghost" id="personCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-solid" id="personSaveBtn">Save</button>
+        </div>
+      </div>
+    </form>
   </div>
 </div>
 
-<div class="app-shell" id="appShell" hidden>
-
-  <!-- HERO -->
-  <header class="hero">
-
-    <div class="hero-topbar">
-      <div class="hero-wordmark">
-        <img src="twobookslogo.png" id="masthead-logo" alt="">
-        <span class="hero-wordmark-big">Family</span><span class="hero-wordmark-small">Manual</span>
-      </div>
-
-      <div class="hero-topbar-right">
-        <button type="button" id="googleSignInBtn" class="vault-topbar-btn" aria-live="polite">
-          Sign in with Google
-        </button>
-        <span class="hero-version">v.1</span>
-      </div>
+<!-- ═════════════ MODAL: Add Category ═════════════ -->
+<div class="modal-backdrop" id="categoryModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="categoryModalTitle">New category</h2>
+      <button type="button" class="modal-close" id="categoryCloseBtn" aria-label="Close">✕</button>
     </div>
-
-    <p class="hero-eyebrow" data-mode-label="eyebrow">Private family playbook</p>
-
-    <h1 class="hero-headline">
-      What we <em>built,</em><br>
-      what we <em>learned,</em><br>
-      what we cook.
-    </h1>
-
-    <p class="hero-sub">
-      Marriage wisdom, parenting lessons, family recipes, and life advice
-      &mdash; captured by voice, video, photo, and notes in a shared family vault.
-    </p>
-
-    <div class="hero-actions">
-      <a href="recorder.html" class="hero-cta">
-        Add an entry
-        <span class="hero-cta-arrow" aria-hidden="true">&rarr;</span>
-      </a>
-      <a
-        href="https://photos.google.com/share/AF1QipNSHJDSM1BhlzvpQ74FDhiijPQI3RsPkZnOu0f4q2SFLdC-OjCRidvo6I1UagooYQ"
-        class="hero-secondary-link"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Grandma’s photo album &nearr;
-      </a>
-    </div>
-
-    <p class="hero-trust" id="vaultStatusLine">Invite-only &middot; Syncs to Family Manual Vault</p>
-
-  </header>
-
-  <!-- Entries dashboard -->
-  <section class="home-recordings" id="homeRecordings" aria-live="polite">
-    <!-- home.js renders into here -->
-  </section>
-
+    <form class="modal-body" id="categoryForm">
+      <div class="field">
+        <label class="label" for="categoryName">Name</label>
+        <input type="text" class="input" id="categoryName" placeholder="e.g. Blessing, Advice, Childhood" required maxlength="32">
+        <p class="field-hint" id="categoryNameHint" hidden>That category already exists.</p>
+      </div>
+      <div class="field">
+        <span class="label">Color</span>
+        <div class="swatch-row" id="catSwatchRow">
+          <button type="button" class="swatch is-active" data-color="#7C8FFF" style="background:#7C8FFF" aria-label="Periwinkle"></button>
+          <button type="button" class="swatch" data-color="#FFB347" style="background:#FFB347" aria-label="Amber"></button>
+          <button type="button" class="swatch" data-color="#5DD39E" style="background:#5DD39E" aria-label="Mint"></button>
+          <button type="button" class="swatch" data-color="#FF6B9D" style="background:#FF6B9D" aria-label="Rose"></button>
+          <button type="button" class="swatch" data-color="#C084FC" style="background:#C084FC" aria-label="Lavender"></button>
+          <button type="button" class="swatch" data-color="#38BDF8" style="background:#38BDF8" aria-label="Sky"></button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="categoryCancelBtn">Cancel</button>
+        <button type="submit" class="btn btn-solid">Add</button>
+      </div>
+    </form>
+  </div>
 </div>
 
-<script src="gdrive-sync.js?v=4"></script>
-<script src="home.js?v=4"></script>
-<script>
-  (function () {
-    const gate = document.getElementById('vaultLockGate');
-    const shell = document.getElementById('appShell');
-    const gateBtn = document.getElementById('vaultGateSignInBtn');
-    const statusEl = document.getElementById('vaultLockStatus');
-    let authSubscribed = false;
-    let authInFlight = false;
+<!-- ═════════════ MODAL: Duplicate Check ═════════════ -->
+<div class="modal-backdrop" id="duplicateModal" hidden>
+  <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="duplicateModalTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="duplicateModalTitle">Already exists</h2>
+    </div>
+    <div class="modal-body">
+      <p class="modal-copy" id="duplicateModalMessage"></p>
+      <p class="modal-helper" id="duplicateModalSub"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="duplicateCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-solid" id="duplicateUseExistingBtn">Use existing</button>
+      </div>
+    </div>
+  </div>
+</div>
 
-    function syncLockState() {
-      const signedIn = Boolean(window.FamilyManualDrive && window.FamilyManualDrive.isSignedIn());
-      document.documentElement.classList.toggle('vault-locked', !signedIn);
-      if (gate) gate.hidden = signedIn;
-      if (shell) shell.hidden = !signedIn;
-    }
+<!-- ═════════════ MODAL: Record Memory ═════════════ -->
+<div class="modal-backdrop" id="recModal" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="recModalTitle">
 
-    function waitForDrive(timeoutMs = 5000) {
-      if (window.FamilyManualDrive) {
-        attachAuthListener(window.FamilyManualDrive);
-        return Promise.resolve(window.FamilyManualDrive);
-      }
-      return new Promise((resolve, reject) => {
-        const start = Date.now();
-        const timer = setInterval(() => {
-          if (window.FamilyManualDrive) {
-            clearInterval(timer);
-            attachAuthListener(window.FamilyManualDrive);
-            resolve(window.FamilyManualDrive);
-          } else if (Date.now() - start > timeoutMs) {
-            clearInterval(timer);
-            reject(new Error('gdrive-sync.js did not load. Check DevTools Console for script errors.'));
-          }
-        }, 50);
-      });
-    }
+    <!-- Step 1: Setup -->
+    <div id="recSetup">
+      <div class="modal-head">
+        <h2 class="modal-title" id="recModalTitle">Record a memory</h2>
+        <button type="button" class="modal-close" id="recSetupCloseBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <span class="label" data-mode-label="whoLabel">Who?</span>
+          <div class="people-row" id="recPeopleRow"></div>
+        </div>
+        <div class="field">
+          <span class="label">What kind?</span>
+          <div class="filter-row" id="recCategoryRow"></div>
+        </div>
+        <div class="field">
+          <label class="label" for="recTitle">Title</label>
+          <input type="text" class="input" id="recTitle" placeholder="e.g. Sunday gravy, Lullaby, First job" required maxlength="120">
+        </div>
+        <div class="field">
+          <span class="label">How?</span>
+          <div class="mode-toggle">
+            <button type="button" class="mode-btn is-active" data-mode="audio">Voice only</button>
+            <button type="button" class="mode-btn" data-mode="video">Audio + video</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Photo <span class="label-opt">(optional)</span></span>
+          <div class="photo-actions">
+            <button type="button" class="btn btn-ghost" id="recPhotoTakeBtn">Take photo</button>
+            <button type="button" class="btn btn-ghost" id="recPhotoUploadBtn">Upload photo</button>
+            <input type="file" id="recPhotoFile" accept="image/*" hidden>
+          </div>
+          <div class="photo-preview" id="recPhotoPreview" hidden>
+            <img id="recPhotoPreviewImg" alt="Attached photo preview">
+            <button type="button" class="btn btn-ghost" id="recPhotoClearBtn">Remove</button>
+          </div>
+        </div>
+        <div class="field">
+          <button type="button" class="transcribe-toggle is-active" id="transcribeToggle" aria-pressed="true">
+            <span class="transcribe-label">Auto-transcribe to text</span>
+            <span class="transcribe-pill" aria-hidden="true"></span>
+          </button>
+          <p class="field-hint">Uses your browser's speech recognition. You can edit the text after.</p>
+          <div class="lang-row" id="recLangRow">
+            <label class="label" for="recLanguage">Spoken language</label>
+            <select class="select" id="recLanguage"></select>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" id="recSetupCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-record" id="recSetupGoBtn">
+            <span class="rec-dot" aria-hidden="true"></span>
+            Start recording
+          </button>
+        </div>
+      </div>
+    </div>
 
-    function attachAuthListener(drive) {
-      if (authSubscribed || !drive || typeof drive.onAuthChange !== 'function') return;
-      authSubscribed = true;
-      drive.onAuthChange((signedIn) => {
-        document.documentElement.classList.toggle('vault-locked', !signedIn);
-        if (gate) gate.hidden = signedIn;
-        if (shell) shell.hidden = !signedIn;
-        if (signedIn && typeof window.FamilyManualHomeRender === 'function') {
-          window.FamilyManualHomeRender();
-        }
-      });
-    }
+    <!-- Step 2: Active recording -->
+    <div id="recActive" hidden>
+      <div class="modal-head">
+        <div class="rec-who">
+          <span class="rec-live-dot" aria-hidden="true"></span>
+          <span id="recActivePerson"></span>
+          <span class="rec-sep">·</span>
+          <span id="recActiveTitle"></span>
+        </div>
+        <span class="rec-timer" id="recTimer">00:00</span>
+      </div>
+      <div class="modal-body">
+        <div class="rec-video-wrap" id="recVideoWrap" hidden>
+          <video id="recVideo" autoplay muted playsinline></video>
+        </div>
+        <div class="rec-wave" id="recWave" aria-hidden="true"></div>
+        <div class="rec-transcript-wrap" id="recTranscriptWrap">
+          <div class="rec-transcript-label">Live transcript</div>
+          <div class="rec-transcript" id="recTranscript"></div>
+        </div>
+        <div class="rec-controls">
+          <button type="button" class="btn btn-ghost" id="recPauseBtn" aria-label="Pause">⏸</button>
+          <button type="button" class="btn btn-stop" id="recStopBtn">Stop &amp; save</button>
+          <button type="button" class="btn btn-ghost" id="recActiveCancelBtn">Discard</button>
+        </div>
+      </div>
+    </div>
 
-    syncLockState();
-    waitForDrive(2000).then(async (drive) => {
-      syncLockState();
-      if (drive.isSignedIn() && typeof drive.syncVault === 'function') {
-        try {
-          await drive.syncVault();
-          if (typeof window.FamilyManualHomeRender === 'function') {
-            window.FamilyManualHomeRender();
-          }
-        } catch {}
-      }
-    }).catch(() => {});
+  </div>
+</div>
 
-    if (gateBtn) {
-      gateBtn.addEventListener('click', async () => {
-        if (authInFlight) return;
-        authInFlight = true;
-        gateBtn.disabled = true;
-        if (statusEl) statusEl.textContent = 'Connecting to Google sign-in…';
-        try {
-          const drive = await waitForDrive();
-          if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-            throw new Error('Google sign-in SDK blocked or still loading. Disable blockers and retry.');
-          }
-          await drive.signIn('consent');
-          if (statusEl) statusEl.textContent = 'Syncing with Family Manual Vault…';
-          if (typeof drive.syncVault === 'function') {
-            await drive.syncVault();
-          }
-          syncLockState();
-          if (typeof window.FamilyManualHomeRender === 'function') {
-            window.FamilyManualHomeRender();
-          }
-        } catch (err) {
-          syncLockState();
-          if (statusEl) {
-            statusEl.textContent = (err && err.message) || 'Sign-in or vault sync failed. Try again.';
-          }
-        } finally {
-          authInFlight = false;
-          gateBtn.disabled = false;
-        }
-      });
-    }
-  })();
-</script>
+<!-- ═════════════ MODAL: Recording Detail ═════════════ -->
+<div class="modal-backdrop" id="detailModal" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="flipTitle">
+    <div class="modal-head">
+      <span class="recording-cat-pill" id="flipCatPill"></span>
+      <button type="button" class="modal-close" id="detailCloseBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <h2 class="detail-title" id="flipTitle"></h2>
+      <p class="detail-meta" id="flipAttribution"></p>
+      <div class="detail-photo-wrap">
+        <img id="detailPhoto" class="detail-photo" alt="" hidden>
+      </div>
+      <div class="detail-media">
+        <audio id="flipAudio" controls hidden></audio>
+        <video id="flipVideo" controls playsinline hidden></video>
+      </div>
+      <div class="detail-transcript-head">
+        <span class="label">Transcript</span>
+        <button type="button" class="link-btn" id="detailEditBtn">Edit</button>
+      </div>
+      <div class="detail-transcript" id="flipTranscript"></div>
+      <div class="detail-foot">
+        <div class="detail-meta-inline">
+          <span id="flipDuration"></span>
+          <span>·</span>
+          <span id="flipMode"></span>
+        </div>
+        <div class="detail-actions">
+          <button type="button" class="btn btn-ghost" id="detailReplacePhotoBtn">Photo</button>
+          <button type="button" class="btn btn-ghost" id="detailDownloadBtn">Download</button>
+          <button type="button" class="btn btn-ghost" id="detailSendMediaBtn" hidden>Send</button>
+          <button type="button" class="btn btn-ghost" id="detailShareBtn" hidden>Share</button>
+          <button type="button" class="btn btn-ghost" id="detailShareCardBtn">Share card</button>
+          <button type="button" class="btn btn-danger-ghost" id="detailDeleteBtn">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ MODAL: Replace Photo ═════════════ -->
+<div class="modal-backdrop" id="replacePhotoModal" hidden>
+  <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="replacePhotoTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="replacePhotoTitle">Update photo</h2>
+      <button type="button" class="modal-close" id="replacePhotoCloseBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-copy">Choose a new photo for this recording, or remove the current one.</p>
+      <div class="photo-actions" style="flex-direction: column; gap: 10px;">
+        <button type="button" class="btn btn-ghost" id="replacePhotoTakeBtn">Take photo</button>
+        <button type="button" class="btn btn-ghost" id="replacePhotoUploadBtn">Upload photo</button>
+        <input type="file" id="replacePhotoUploadInput" accept="image/*" hidden>
+        <button type="button" class="btn btn-danger-ghost" id="replacePhotoRemoveBtn">Remove photo</button>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="replacePhotoCancelBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ MODAL: Edit Transcript ═════════════ -->
+<div class="modal-backdrop" id="editModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="editModalTitle">Edit transcript</h2>
+      <button type="button" class="modal-close" id="editCloseBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <textarea class="textarea" id="editTextarea" rows="8" placeholder="Type or paste the transcript…"></textarea>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="editCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-solid" id="editSaveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ MODAL: Camera Capture ═════════════ -->
+<div class="modal-backdrop" id="cameraModal" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="cameraModalTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="cameraModalTitle">Take a photo</h2>
+      <button type="button" class="modal-close" id="cameraCloseBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="camera-preview-wrap">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <canvas id="cameraCanvas" hidden></canvas>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="cameraCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-solid" id="cameraSnapBtn">Capture photo</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ MODAL: Transcription Disclosure ═════════════ -->
+<div class="modal-backdrop" id="transcribeDisclosureModal" hidden>
+  <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="transcribeDisclosureTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="transcribeDisclosureTitle">Before you transcribe</h2>
+    </div>
+    <div class="modal-body">
+      <p class="modal-copy">Live transcription uses your browser's speech recognition service, which may send audio to your browser vendor (Apple or Google) to convert speech to text.</p>
+      <p class="modal-helper">Your recordings and transcripts stay in this browser and in your Google Drive vault; nothing is sent to a third-party server by Family Manual.</p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="transcribeDisclosureSkipBtn">Record without text</button>
+        <button type="button" class="btn btn-solid" id="transcribeDisclosureOkBtn">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="gdrive-sync.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
-```[cite: 2]
-
-### Full `home.css`
-
-```css
-/* ════════════════════════════════════════════════════════════════
-   STORY POT — DARK EDITORIAL HOME
-   Black background. White serif type. Indigo accent.
-   Welcome hero + dynamic recordings dashboard.
-   ════════════════════════════════════════════════════════════════ */
-
-:root {
-  --paper:        #0A0A0A;
-  --paper-2:      #161616;
-  --paper-3:      #1F1F1F;
-  --divider:      #2A2A2A;
-  --ink:          #F5F5F5;
-  --ink-soft:     #A8A8A8;
-  --muted:        #6B6B6B;
-  --accent:       #7C8FFF;
-  --accent-deep:  #5048E5;
-  --accent-soft:  #1A1F3D;
-
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-body:    'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono:    ui-monospace, 'JetBrains Mono', monospace;
-}
-
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { min-height: 100vh; min-height: 100dvh; }
-
-body {
-  font-family: var(--font-body);
-  background: var(--paper);
-  color: var(--ink);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-.app-shell {
-  width: min(100%, 600px);
-  margin: 0 auto;
-  padding: 24px 20px 48px;
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-
-/* ───────────────────────────────────────────────────────
-   HERO
-   ─────────────────────────────────────────────────────── */
-.hero {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding-top: 16px;
-}
-
-.hero-topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.hero-wordmark {
-  font-family: var(--font-display);
-  font-style: normal;
-  font-weight: 600;
-  font-size: 1.6rem;
-  color: var(--ink);
-  letter-spacing: -0.04em;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-#masthead-logo {
-  width: 40px;
-  height: auto;
-  flex-shrink: 0;
-}
-
-@media (min-width: 540px) {
-  #masthead-logo { width: 64px; }
-}
-
-.hero-wordmark-big {
-  font-weight: 600;
-  font-size: clamp(1.8rem, 5vw, 2rem);
-}
-
-.hero-wordmark-small {
-  font-weight: 600;
-  font-size: clamp(1.4rem, 4vw, 1.6rem);
-  opacity: 0.5;
-}
-
-.hero-version {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 0.72rem;
-  color: var(--muted);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.hero-topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.hero-eyebrow {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 0.78rem;
-  color: var(--ink-soft);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  margin-top: 8px;
-}
-
-.hero-headline {
-  font-family: var(--font-display);
-  font-style: normal;
-  font-weight: 600;
-  font-size: clamp(2.4rem, 9vw, 3.8rem);
-  line-height: 1.0;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin-top: 4px;
-}
-
-.hero-headline em {
-  font-style: italic;
-  color: var(--accent);
-  font-weight: 500;
-}
-
-.hero-sub {
-  font-family: var(--font-body);
-  font-weight: 400;
-  font-size: 1rem;
-  line-height: 1.6;
-  color: var(--ink-soft);
-  max-width: 480px;
-  margin-top: 16px;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.hero-cta {
-  background: var(--accent);
-  color: var(--paper);
-  font-family: var(--font-body);
-  font-weight: 600;
-  font-size: 0.95rem;
-  padding: 14px 28px;
-  border-radius: 999px;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  transition: all 0.15s ease;
-  border: 1px solid var(--accent);
-  box-shadow: 0 0 32px rgba(124, 143, 255, 0.3);
-}
-
-.hero-cta:hover {
-  background: var(--accent-deep);
-  border-color: var(--accent-deep);
-  box-shadow: 0 0 48px rgba(124, 143, 255, 0.5);
-}
-
-.hero-cta-arrow {
-  font-size: 1.1em;
-  transition: transform 0.15s ease;
-}
-
-.hero-cta:hover .hero-cta-arrow {
-  transform: translateX(3px);
-}
-
-.hero-secondary-link {
-  color: var(--ink-soft);
-  font-family: var(--font-body);
-  font-weight: 500;
-  font-size: 0.9rem;
-  padding: 13px 20px;
-  border-radius: 999px;
-  text-decoration: none;
-  border: 1px solid var(--divider);
-  background: var(--paper-2);
-  transition: all 0.15s ease;
-}
-
-.hero-secondary-link:hover {
-  color: var(--ink);
-  border-color: var(--accent);
-}
-
-.hero-trust {
-  font-family: var(--font-body);
-  font-weight: 500;
-  font-size: 0.78rem;
-  color: var(--muted);
-  letter-spacing: 0.01em;
-  margin-top: 4px;
-}
-
-/* ───────────────────────────────────────────────────────
-   RECORDINGS DASHBOARD
-   ─────────────────────────────────────────────────────── */
-.home-recordings {
-  margin-top: 0;
-  padding-bottom: 24px;
-}
-
-.home-section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 0 0 12px;
-  border-bottom: 1px solid var(--divider);
-  margin-bottom: 18px;
-}
-
-.home-section-label {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.5rem;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-.home-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-.home-card {
-  background: var(--paper-2);
-  border: 1px solid var(--divider);
-  border-radius: 8px;
-  overflow: hidden;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  transition: all 0.15s ease;
-}
-
-.home-card:hover {
-  border-color: var(--accent);
-  transform: translateY(-2px);
-}
-
-.home-card--placeholder {
-  padding: 20px 18px;
-  gap: 8px;
-  min-height: 130px;
-  border-radius: 8px;
-}
-
-.home-card--placeholder h3 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.25rem;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-.home-card--placeholder p {
-  font-family: var(--font-body);
-  font-size: 0.88rem;
-  line-height: 1.45;
-  color: var(--ink-soft);
-  font-weight: 400;
-  margin: 0;
-}
-
-.home-card--photo { padding: 0; }
-
-.home-card-photo {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  background: var(--paper-3);
-  overflow: hidden;
-}
-
-.home-card-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.home-card-badge {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: var(--accent);
-  color: var(--paper);
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  letter-spacing: 0.04em;
-}
-
-.home-card-caption {
-  padding: 14px 16px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.home-card-title {
-  font-family: var(--font-display);
-  font-style: normal;
-  font-weight: 600;
-  font-size: 1.05rem;
-  color: var(--ink);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  word-break: break-word;
-  margin: 0;
-}
-
-.home-card-sub {
-  font-family: var(--font-body);
-  font-weight: 400;
-  font-size: 0.8rem;
-  color: var(--muted);
-  margin: 0;
-}
-
-/* Gallery overlay */
-body.gallery-open { overflow: hidden; }
-
-.home-gallery-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.85);
-  z-index: 1000;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 24px 12px;
-  overflow-y: auto;
-  animation: fadeIn 0.2s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.home-gallery-panel {
-  background: var(--paper-2);
-  border: 1px solid var(--divider);
-  width: 100%;
-  max-width: 600px;
-  border-radius: 12px;
-  padding: 28px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
-  animation: slideUp 0.25s ease;
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-
-.home-gallery-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.home-gallery-title {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.8rem;
-  color: var(--ink);
-  letter-spacing: -0.03em;
-  margin: 0;
-}
-
-.home-gallery-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--paper-3);
-  border: 1px solid var(--divider);
-  font-size: 14px;
-  color: var(--ink);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-}
-
-.home-gallery-close:hover {
-  background: var(--accent);
-  color: var(--paper);
-  border-color: var(--accent);
-}
-
-.home-gallery-sub {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 0.78rem;
-  color: var(--muted);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  margin: 12px 0 18px;
-}
-
-.home-gallery-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-}
-
-@media (min-width: 540px) {
-  .home-gallery-grid { grid-template-columns: repeat(3, 1fr); }
-}
-
-.home-gallery-tile {
-  background: var(--paper-3);
-  border: 1px solid var(--divider);
-  border-radius: 8px;
-  overflow: hidden;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.home-gallery-tile:hover {
-  border-color: var(--accent);
-  transform: translateY(-2px);
-}
-
-.home-gallery-photo {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  overflow: hidden;
-  background: var(--paper-3);
-}
-
-.home-gallery-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.home-gallery-cap {
-  padding: 10px 12px 12px;
-}
-
-.home-gallery-cap h4 {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--ink);
-  margin: 0 0 2px;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-.home-gallery-cap p {
-  font-family: var(--font-body);
-  font-weight: 400;
-  font-size: 0.75rem;
-  color: var(--muted);
-  margin: 0;
-}
-
-/* Accessibility */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms;
-    transition-duration: 0.01ms;
-  }
-}
-
-:focus { outline: none; }
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-```[cite: 5]
-
-### What Else to Share for Step 2
-Paste your **prompt game files** (HTML/JS/CSS or deck JSON/list), and let me know if you want a **Play prompt game** link alongside **Add an entry** on the home page[cite: 2].
