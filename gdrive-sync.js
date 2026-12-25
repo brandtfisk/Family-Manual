@@ -2,13 +2,15 @@
    FAMILY MANUAL — GOOGLE DRIVE SYNC
    Signs in with Google Identity Services and syncs metadata +
    per-entry folders (media, photo, transcript.txt) inside
-   category folders in "Family Manual Vault".
+   category folders in "Family Manual Vault" (and under
+   "Reel Rolls/<Deck>" for prompt-game entries).
    ════════════════════════════════════════════════════════════════ */
 (function () {
     'use strict';
 
     const CLIENT_ID = '272982680734-ivfu1uenl9ppo1k4rs9bcnd3uom1vjr0.apps.googleusercontent.com';
     const VAULT_FOLDER_ID = '16X0-iFYp33PsOJoglcI8xkbHKpHkXrVY';
+    const GAME_ROOT_FOLDER_NAME = 'Reel Rolls';
     const SCOPE = 'https://www.googleapis.com/auth/drive.file';
     const INDEX_FILENAME = 'family-manual-index.json';
     const TOKEN_STORAGE_KEY = 'family-manual.gdrive.token';
@@ -200,6 +202,15 @@
         return categoryId ? pluralizeCategory(categoryId) : 'Uncategorized';
     }
 
+    function isGameRecording(rec) {
+        return Boolean(rec && rec.game && (rec.game.deckName || rec.game.deckId));
+    }
+
+    function resolveGameDeckFolderName(rec) {
+        const g = (rec && rec.game) || {};
+        return sanitizeDriveName(g.deckName || g.deckId || 'General', 'General');
+    }
+
     function buildEntryFolderName(rec, person) {
         const baseTitle = sanitizeDriveName(rec && rec.title, 'Recording');
         const personSuffix = person && person.name ? ` - ${sanitizeDriveName(person.name)}` : '';
@@ -264,6 +275,16 @@
         return created.id;
     }
 
+    async function resolveEntryParentFolderId(rec, categories) {
+        if (isGameRecording(rec)) {
+            const gameRootId = await getOrCreateSubfolder(GAME_ROOT_FOLDER_NAME, VAULT_FOLDER_ID);
+            const deckFolderName = resolveGameDeckFolderName(rec);
+            return getOrCreateSubfolder(deckFolderName, gameRootId);
+        }
+        const categoryFolderName = resolveCategoryFolderName(rec.categoryId, categories);
+        return getOrCreateSubfolder(categoryFolderName, VAULT_FOLDER_ID);
+    }
+
     async function moveDriveFileToFolder(fileId, targetParentId) {
         if (!fileId || !targetParentId) return null;
         const metaRes = await driveFetch(
@@ -306,11 +327,19 @@
         if (!targetFolderId) {
             const current = readLocalMetadata();
             const person = (current.people || []).find(p => p.id === rec.personId);
-            const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
-            const categoryFolderId = await findSubfolderId(categoryFolderName, VAULT_FOLDER_ID);
-            if (categoryFolderId) {
-                const entryFolderName = buildEntryFolderName(rec, person);
-                targetFolderId = await findSubfolderId(entryFolderName, categoryFolderId);
+            const entryFolderName = buildEntryFolderName(rec, person);
+            if (isGameRecording(rec)) {
+                const gameRootId = await findSubfolderId(GAME_ROOT_FOLDER_NAME, VAULT_FOLDER_ID);
+                if (gameRootId) {
+                    const deckFolderId = await findSubfolderId(resolveGameDeckFolderName(rec), gameRootId);
+                    if (deckFolderId) targetFolderId = await findSubfolderId(entryFolderName, deckFolderId);
+                }
+            } else {
+                const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
+                const categoryFolderId = await findSubfolderId(categoryFolderName, VAULT_FOLDER_ID);
+                if (categoryFolderId) {
+                    targetFolderId = await findSubfolderId(entryFolderName, categoryFolderId);
+                }
             }
         }
 
@@ -420,11 +449,16 @@
         return res.json();
     }
 
-    function buildTranscriptText(rec, person, categoryName) {
+    function buildTranscriptText(rec, person, folderLabel) {
         const lines = [];
         lines.push(`Title: ${(rec && rec.title) || 'Untitled'}`);
         if (person && person.name) lines.push(`Person: ${person.name}`);
-        if (categoryName) lines.push(`Category: ${categoryName}`);
+        if (isGameRecording(rec)) {
+            lines.push('Game: Reel Rolls');
+            lines.push(`Deck: ${resolveGameDeckFolderName(rec)}`);
+        } else if (folderLabel) {
+            lines.push(`Category: ${folderLabel}`);
+        }
         if (rec && rec.createdAt) lines.push(`Date: ${new Date(rec.createdAt).toISOString()}`);
         lines.push('');
         lines.push((rec && rec.transcript && rec.transcript.trim()) || '(No transcript)');
@@ -539,11 +573,13 @@
         const task = (async () => {
             const current = readLocalMetadata();
             const person = (current.people || []).find(p => p.id === rec.personId);
-            const categoryFolderName = resolveCategoryFolderName(rec.categoryId, current.categories);
-            const categoryFolderId = await getOrCreateSubfolder(categoryFolderName, VAULT_FOLDER_ID);
+            const parentFolderId = await resolveEntryParentFolderId(rec, current.categories);
+            const folderLabel = isGameRecording(rec)
+                ? resolveGameDeckFolderName(rec)
+                : resolveCategoryFolderName(rec.categoryId, current.categories);
 
             const entryFolderName = buildEntryFolderName(rec, person);
-            const entryFolderId = rec.driveFolderId || await getOrCreateSubfolder(entryFolderName, categoryFolderId);
+            const entryFolderId = rec.driveFolderId || await getOrCreateSubfolder(entryFolderName, parentFolderId);
 
             const baseTitle = sanitizeDriveName(rec.title, 'Recording');
             const personSuffix = person && person.name ? ` - ${sanitizeDriveName(person.name)}` : '';
@@ -589,7 +625,7 @@
             const hasTranscript = Boolean(next.transcript && next.transcript.trim());
             if (hasTranscript && (!next.driveTranscriptFileId || needsSync)) {
                 const transcriptBlob = new Blob(
-                    [buildTranscriptText(next, person, categoryFolderName)],
+                    [buildTranscriptText(next, person, folderLabel)],
                     { type: 'text/plain; charset=utf-8' }
                 );
                 const uploaded = await uploadBlobFile(
