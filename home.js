@@ -17,7 +17,7 @@
     const MODE_LABELS = {
         family: {
             eyebrow: 'Private family playbook',
-            logo:    'booknotelogo2.png'
+            logo:    'booknotelogo.jpeg'
         }
     };
 
