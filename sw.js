@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_VERSION = 'family-manual-v37';
+const CACHE_VERSION = 'family-manual-v38';
 const ASSETS = [
     './',
     './index.html',
@@ -14,26 +14,26 @@ const ASSETS = [
     './app.js',
     './card.html',
     './manifest.json',
-    './booknotelogo.png',
-    './booknotelogo2.png',
-    './twobookslogo.png',
-    './Reel Rolls Logo.png'
+    './booknotelogo.jpeg',
+    './twobookslogo.jpg',
+    './Modernstorypotlogo.jpg',
+    './storypot.jpg'
 ];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_VERSION).then(cache => {
-            return Promise.all(ASSETS.map(url => {
-                return fetch(url).then(resp => {
+        caches.open(CACHE_VERSION).then(cache =>
+            Promise.all(ASSETS.map(url =>
+                fetch(url).then(resp => {
                     if (resp && resp.status === 200) {
                         return cache.put(url, resp);
                     }
                     console.warn('[sw] Skipping cache for missing asset:', url);
                 }).catch(err => {
                     console.warn('[sw] Cache fetch failed for', url, err);
-                });
-            }));
-        })
+                })
+            ))
+        )
     );
     self.skipWaiting();
 });
