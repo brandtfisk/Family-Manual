@@ -68,6 +68,20 @@
     color: var(--c-muted);
     min-height: 1.2em;
   }
+  .rec-setup .field,
+  .rec-setup .form-input,
+  .rec-setup .form-select {
+    min-width: 0;
+    width: 100%;
+  }
+  .rec-setup .form-select {
+    background-color: var(--c-paper-3);
+    color: var(--c-ink);
+    color-scheme: dark;
+  }
+  .rec-setup .photo-preview[hidden] {
+    display: none !important;
+  }
 </style>
 </head>
 <body>
@@ -244,53 +258,67 @@
       <button type="button" class="icon-btn" id="recSetupCloseBtn" aria-label="Close">✕</button>
     </header>
 
-    <p class="form-label" id="recPeopleRowLabel">Who?</p>
-    <div class="people-row people-row--small" id="recPeopleRow" role="group" aria-labelledby="recPeopleRowLabel"></div>
-
-    <p class="form-label" id="recCategoryRowLabel">What kind?</p>
-    <div class="filter-row" id="recCategoryRow" role="group" aria-labelledby="recCategoryRowLabel"></div>
-
-    <label class="form-label" for="recTitle">Title</label>
-    <input type="text" id="recTitle" class="form-input" placeholder="Nana's pierogi..." maxlength="60" autocomplete="off">
-
-    <label class="form-label" for="recLanguage">Language</label>
-    <select id="recLanguage" class="form-input form-select"></select>
-
-    <label class="form-label" for="recPhotoTakeBtn">Photo (optional)</label>
-    <div class="photo-controls">
-      <button type="button" class="btn btn-ghost photo-btn" id="recPhotoTakeBtn">
-        <span class="photo-btn-icon">📷</span> Take photo
-      </button>
-      <button type="button" class="btn btn-ghost photo-btn" id="recPhotoUploadBtn">
-        <span class="photo-btn-icon">🖼</span> Upload
-      </button>
-      <input type="file" id="recPhotoFile" accept="image/*" hidden>
-    </div>
-    <div class="photo-preview" id="recPhotoPreview" hidden>
-      <img id="recPhotoPreviewImg" alt="Recording photo preview">
-      <button type="button" class="photo-preview-clear" id="recPhotoClearBtn" aria-label="Remove photo">✕</button>
+    <div class="field">
+      <p class="form-label" id="recPeopleRowLabel">Who?</p>
+      <div class="people-row people-row--small" id="recPeopleRow" role="group" aria-labelledby="recPeopleRowLabel"></div>
     </div>
 
-    <label class="form-label" for="recModeAudioBtn">Mode</label>
-    <div class="mode-row">
-      <button type="button" class="mode-btn is-active" id="recModeAudioBtn" data-mode="audio">
-        <span class="mode-icon">●</span>
-        <span class="mode-label">Audio</span>
-        <span class="mode-sub">Voice only</span>
-      </button>
-      <button type="button" class="mode-btn" data-mode="video">
-        <span class="mode-icon">▶</span>
-        <span class="mode-label">Video</span>
-        <span class="mode-sub">Show the technique</span>
-      </button>
+    <div class="field">
+      <p class="form-label" id="recCategoryRowLabel">What kind?</p>
+      <div class="filter-row" id="recCategoryRow" role="group" aria-labelledby="recCategoryRowLabel"></div>
     </div>
 
-    <label class="form-label" for="transcribeToggle">Transcribe</label>
-    <div class="transcribe-row">
-      <button type="button" class="transcribe-toggle is-active" id="transcribeToggle" aria-pressed="true">
-        <span class="transcribe-pip"></span>
-        <span class="transcribe-label">AUTO-TRANSCRIBE TO TEXT</span>
-      </button>
+    <div class="field">
+      <label class="form-label" for="recTitle">Title</label>
+      <input type="text" id="recTitle" class="form-input" placeholder="Nana's pierogi..." maxlength="60" autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="recLanguage">Language</label>
+      <select id="recLanguage" class="form-input form-select"></select>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="recPhotoTakeBtn">Photo (optional)</label>
+      <div class="photo-controls">
+        <button type="button" class="btn btn-ghost photo-btn" id="recPhotoTakeBtn">
+          <span class="photo-btn-icon">📷</span> Take photo
+        </button>
+        <button type="button" class="btn btn-ghost photo-btn" id="recPhotoUploadBtn">
+          <span class="photo-btn-icon">🖼</span> Upload
+        </button>
+        <input type="file" id="recPhotoFile" accept="image/*" hidden>
+      </div>
+      <div class="photo-preview" id="recPhotoPreview" hidden>
+        <img id="recPhotoPreviewImg" alt="">
+        <button type="button" class="photo-preview-clear" id="recPhotoClearBtn" aria-label="Remove photo">✕</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="recModeAudioBtn">Mode</label>
+      <div class="mode-row">
+        <button type="button" class="mode-btn is-active" id="recModeAudioBtn" data-mode="audio">
+          <span class="mode-icon">●</span>
+          <span class="mode-label">Audio</span>
+          <span class="mode-sub">Voice only</span>
+        </button>
+        <button type="button" class="mode-btn" id="recModeVideoBtn" data-mode="video">
+          <span class="mode-icon">▶</span>
+          <span class="mode-label">Video</span>
+          <span class="mode-sub">Show the technique</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="form-label" for="transcribeToggle">Transcribe</label>
+      <div class="transcribe-row">
+        <button type="button" class="transcribe-toggle is-active" id="transcribeToggle" aria-pressed="true">
+          <span class="transcribe-pip"></span>
+          <span class="transcribe-label">AUTO-TRANSCRIBE TO TEXT</span>
+        </button>
+      </div>
     </div>
 
     <div class="modal-actions">
