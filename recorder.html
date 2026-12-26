@@ -15,11 +15,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Family Manual">
 
-<!--
-  Editorial typography stack:
-  - Fraunces (wordmark, big numerals, headings)
-  - Inter (transcribed prose and UI controls)
--->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -88,9 +83,6 @@
 </section>
 
 <div class="app-shell" id="appShell" hidden>
-<!-- ════════════════════════════════════════════════════════════
-     HOME SCREEN — wordmark, search, family row, recent stack, FAB
-     ═══════════════════════════════════════════════════════════ -->
 <main class="stage" id="homeScreen">
 
   <header class="masthead">
@@ -101,7 +93,7 @@
         <h1 class="wordmark"><span class="wordmark-big">Family</span><span class="wordmark-small">Manual</span></h1>
       </div>
       <div class="masthead-info">
-        <a href="index.html" class="home-link" aria-label="Back to home">
+        <a href="index.html?v=38" class="home-link" aria-label="Back to home">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 12 L12 3 L21 12"></path>
             <path d="M5 10 L5 21 L19 21 L19 10"></path>
@@ -117,7 +109,6 @@
     </div>
   </header>
 
-  <!-- Search bar — searches by name, title, category -->
   <section class="search-section">
     <label class="search-label" for="searchInput">Search ▸</label>
     <input
@@ -131,7 +122,6 @@
     <button type="button" class="search-clear" id="searchClear" aria-label="Clear search" hidden>✕</button>
   </section>
 
-  <!-- Family — people whose recordings live in the pot -->
   <section class="people-section">
     <header class="section-head">
       <h2 class="section-label" data-mode-label="family">Family</h2>
@@ -140,7 +130,6 @@
     <div class="people-row" id="peopleRow"></div>
   </section>
 
-  <!-- Filter pills — by category -->
   <section class="filter-section">
     <header class="section-head">
       <h2 class="section-label">Filter</h2>
@@ -151,7 +140,6 @@
     </div>
   </section>
 
-  <!-- Recordings list -->
   <section class="recordings-section">
     <header class="section-head">
       <h2 class="section-label" id="recordingsLabel">Recent</h2>
@@ -172,7 +160,6 @@
     </div>
   </section>
 
-  <!-- Storage meter — shows how full the device archive is -->
   <section class="storage-section" id="storageSection" hidden>
     <div class="storage-row">
       <span class="storage-label">Storage used</span>
@@ -184,14 +171,8 @@
 </main>
 </div>
 
-<!-- The big record button (FAB). The data-tooltip attribute adds a
-     visible "Record" label that appears on hover, focus, or touch
-     so first-time users know what the button does. -->
 <button type="button" class="fab" id="fabBtn" aria-label="Record" data-tooltip="Record">●</button>
 
-<!-- ════════════════════════════════════════════════════════════
-     ADD PERSON MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="personModal" hidden role="dialog" aria-modal="true" aria-labelledby="personModalTitle">
   <div class="modal">
     <header class="modal-head">
@@ -227,9 +208,6 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     ADD CATEGORY MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="categoryModal" hidden role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
   <div class="modal">
     <header class="modal-head">
@@ -258,12 +236,8 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     RECORDING SCREEN — full-screen modal
-     ═══════════════════════════════════════════════════════════ -->
 <div class="rec-modal" id="recModal" hidden>
 
-  <!-- Setup phase: choose person, category, mode (audio/video) -->
   <section class="rec-setup" id="recSetup">
     <header class="rec-head">
       <h2>New recording</h2>
@@ -282,7 +256,6 @@
     <label class="form-label" for="recLanguage">Language</label>
     <select id="recLanguage" class="form-input form-select"></select>
 
-    <!-- Photo (optional) — user can take a photo with the camera OR upload from library -->
     <label class="form-label" for="recPhotoTakeBtn">Photo (optional)</label>
     <div class="photo-controls">
       <button type="button" class="btn btn-ghost photo-btn" id="recPhotoTakeBtn">
@@ -293,7 +266,6 @@
       </button>
       <input type="file" id="recPhotoFile" accept="image/*" hidden>
     </div>
-    <!-- Photo preview — only visible after a photo is selected -->
     <div class="photo-preview" id="recPhotoPreview" hidden>
       <img id="recPhotoPreviewImg" alt="Recording photo preview">
       <button type="button" class="photo-preview-clear" id="recPhotoClearBtn" aria-label="Remove photo">✕</button>
@@ -327,7 +299,6 @@
     </div>
   </section>
 
-  <!-- Active phase: live recording with timer, waveform, video preview -->
   <section class="rec-active" id="recActive" hidden>
     <header class="rec-head rec-head--live">
       <div class="rec-pulse-row">
@@ -348,24 +319,19 @@
       </div>
     </div>
 
-    <!-- Video preview (hidden when audio mode) -->
     <div class="rec-video-wrap" id="recVideoWrap" hidden>
       <video id="recVideo" autoplay playsinline muted></video>
     </div>
 
-    <!-- Big timer -->
     <div class="rec-timer" id="recTimer">00:00</div>
 
-    <!-- Live waveform -->
     <div class="rec-wave" id="recWave"></div>
 
-    <!-- Live transcription preview -->
     <div class="rec-transcript-wrap" id="recTranscriptWrap" hidden>
       <p class="rec-transcript-label">TRANSCRIBING ▸</p>
       <p class="rec-transcript" id="recTranscript"></p>
     </div>
 
-    <!-- Controls -->
     <div class="rec-controls">
       <button type="button" class="rec-pause-btn" id="recPauseBtn" aria-label="Pause">⏸</button>
       <button type="button" class="rec-stop-btn" id="recStopBtn" aria-label="Stop">■</button>
@@ -375,9 +341,6 @@
 
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     PLAYBACK / DETAIL MODAL — single-page view of a recording
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="detailModal" hidden role="dialog" aria-modal="true">
   <div class="modal modal-large">
     <header class="modal-head">
@@ -390,7 +353,6 @@
       <h3 class="detail-title" id="flipTitle">Recording title</h3>
       <p class="detail-attribution" id="flipAttribution">From Nana · March 2026</p>
 
-      <!-- Photo (if recording has one) — appears above the media player -->
       <img class="detail-photo" id="detailPhoto" alt="" hidden>
 
       <div class="detail-media-wrap" id="flipMediaWrap">
@@ -425,9 +387,6 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     EDIT TRANSCRIPT MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="editModal" hidden role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
   <div class="modal">
     <header class="modal-head">
@@ -442,9 +401,6 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     TRANSCRIBE DISCLOSURE MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="transcribeDisclosureModal" hidden role="dialog" aria-modal="true">
   <div class="modal">
     <header class="modal-head">
@@ -458,9 +414,6 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     DUPLICATE PREVENTION MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="duplicateModal" hidden role="dialog" aria-modal="true">
   <div class="modal">
     <header class="modal-head">
@@ -475,16 +428,13 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     CAMERA MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="cameraModal" hidden role="dialog" aria-modal="true" aria-labelledby="cameraModalTitle">
-  <div class="modal">
+  <div class="modal camera-modal">
     <header class="modal-head">
       <h2 id="cameraModalTitle">Take photo</h2>
       <button type="button" class="icon-btn" id="cameraCloseBtn" aria-label="Close">✕</button>
     </header>
-    <div class="camera-wrap">
+    <div class="camera-stage">
       <video id="cameraVideo" autoplay playsinline muted></video>
       <canvas id="cameraCanvas" hidden></canvas>
     </div>
@@ -495,9 +445,6 @@
   </div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     REPLACE PHOTO MODAL
-     ═══════════════════════════════════════════════════════════ -->
 <div class="modal-backdrop" id="replacePhotoModal" hidden role="dialog" aria-modal="true" aria-labelledby="replacePhotoModalTitle">
   <div class="modal">
     <header class="modal-head">
@@ -516,7 +463,6 @@
   </div>
 </div>
 
-<!-- Toast notification -->
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -524,6 +470,3 @@
 <script src="app.js?v=38"></script>
 </body>
 </html>
-```[cite: 24, 25, 27]
-
-Commit `recorder.html` and say when you're ready for Step 9 (`sw.js`).
