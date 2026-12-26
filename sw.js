@@ -4,20 +4,13 @@ const CACHE_VERSION = 'family-manual-v38';
 const ASSETS = [
     './',
     './index.html',
-    './home.css',
-    './home.js',
-    './gdrive-sync.js',
     './recorder.html',
-    './game.html',
-    './game.js',
     './style.css',
+    './gdrive-sync.js',
     './app.js',
-    './card.html',
     './manifest.json',
     './booknotelogo.jpeg',
-    './twobookslogo.jpg',
-    './Modernstorypotlogo.jpg',
-    './storypot.jpg'
+    './twobookslogo.jpg'
 ];
 
 self.addEventListener('install', (event) => {
