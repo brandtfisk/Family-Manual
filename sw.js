@@ -51,8 +51,15 @@ self.addEventListener('fetch', (event) => {
                 caches.open(CACHE_VERSION).then(c => c.put(req, clone));
             }
             return resp;
-        }).catch(() =>
-            caches.match(req).then(cached => cached || caches.match('./index.html'))
-        )
+        }).catch(async () => {
+            const cached = await caches.match(req);
+            if (cached) return cached;
+
+            if (req.mode === 'navigate' || req.destination === 'document') {
+                return (await caches.match('./index.html')) || new Response('Offline', { status: 503 });
+            }
+
+            return new Response('Offline', { status: 504, statusText: 'Gateway Timeout' });
+        })
     );
 });
