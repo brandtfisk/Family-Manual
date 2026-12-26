@@ -5,6 +5,7 @@ const ASSETS = [
     './',
     './index.html',
     './recorder.html',
+    './card.html',
     './style.css',
     './gdrive-sync.js',
     './app.js',
@@ -63,3 +64,6 @@ self.addEventListener('fetch', (event) => {
         })
     );
 });
+```[cite: 25]
+
+Commit `sw.js` and let me know when you're ready to test.
