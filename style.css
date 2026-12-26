@@ -602,6 +602,16 @@ body {
 
 .fab:active { transform: scale(0.96); }
 
+.fab-tooltip { display: none; }
+
+.fab-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--c-paper);
+  display: inline-block;
+}
+
 .fab[data-tooltip] { position: fixed; }
 
 .fab[data-tooltip]::before,
@@ -609,8 +619,9 @@ body {
   position: absolute;
   pointer-events: none;
   opacity: 0;
+  visibility: hidden;
   transform: translateY(4px);
-  transition: opacity 0.18s var(--ease-snap), transform 0.18s var(--ease-snap);
+  transition: opacity 0.18s var(--ease-snap), transform 0.18s var(--ease-snap), visibility 0.18s var(--ease-snap);
 }
 
 .fab[data-tooltip]::before {
@@ -650,6 +661,7 @@ body {
 .fab[data-tooltip].fab-show-tooltip::before,
 .fab[data-tooltip].fab-show-tooltip::after {
   opacity: 1;
+  visibility: visible;
 }
 
 .fab[data-tooltip]:hover::before,
@@ -829,7 +841,7 @@ body {
   display: flex;
   gap: var(--sp-2);
   justify-content: flex-end;
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-4);
   flex-wrap: wrap;
 }
 
@@ -921,8 +933,8 @@ body {
   color: var(--c-ink-soft);
   text-transform: uppercase;
   display: block;
-  margin-top: var(--sp-3);
-  margin-bottom: var(--sp-1);
+  margin-top: var(--sp-4);
+  margin-bottom: var(--sp-2);
 }
 
 .form-input {
@@ -960,7 +972,7 @@ body {
   color: var(--c-ink-soft);
   border-radius: var(--r-sm);
   padding: 4px 10px;
-  margin-top: 4px;
+  margin-top: 6px;
   display: inline-block;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1017,9 +1029,10 @@ body {
   position: fixed;
   inset: 0;
   background: var(--c-paper);
+  color: var(--c-ink);
   z-index: 200;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--sp-5) var(--sp-4) calc(var(--sp-8) + env(safe-area-inset-bottom, 0px));
   animation: fadeIn 0.2s var(--ease-out);
 }
 
@@ -1030,7 +1043,11 @@ body {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
+  background: var(--c-paper-2);
+  border: 1px solid var(--c-divider);
+  border-radius: var(--r-lg);
+  padding: var(--sp-5);
 }
 
 .rec-setup[hidden], .rec-active[hidden], .save-discard-section[hidden] { display: none !important; }
@@ -1091,7 +1108,8 @@ body {
 }
 
 .mode-btn {
-  background: var(--c-paper-2);
+  background: var(--c-paper-3);
+  color: var(--c-ink);
   border: 1px solid var(--c-divider);
   border-radius: var(--r-md);
   padding: var(--sp-3);
@@ -1111,12 +1129,13 @@ body {
   border-color: var(--c-accent);
 }
 
-.mode-icon { font-size: 22px; }
+.mode-icon { font-size: 22px; color: inherit; }
 
 .mode-label {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--fs-md);
+  color: inherit;
   text-transform: none;
   letter-spacing: -0.01em;
 }
@@ -1125,6 +1144,7 @@ body {
   font-family: var(--font-body);
   font-weight: 400;
   font-size: var(--fs-xs);
+  color: inherit;
   opacity: 0.85;
 }
 
@@ -1134,7 +1154,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  background: var(--c-paper-2);
+  background: var(--c-paper-3);
   border: 1px solid var(--c-divider);
   border-radius: var(--r-pill);
   padding: 8px 16px;
@@ -1163,7 +1183,7 @@ body {
 .transcribe-toggle.is-active .transcribe-pip { background: var(--c-paper); }
 
 .rec-context {
-  background: var(--c-paper-2);
+  background: var(--c-paper-3);
   border: 1px solid var(--c-divider);
   border-radius: var(--r-md);
   padding: var(--sp-3);
@@ -1236,7 +1256,7 @@ body {
 }
 
 .rec-transcript-wrap {
-  background: var(--c-paper-2);
+  background: var(--c-paper-3);
   border: 1px solid var(--c-divider);
   border-radius: var(--r-md);
   padding: var(--sp-3);
@@ -1283,13 +1303,13 @@ body {
 .rec-pause-btn {
   width: 52px;
   height: 52px;
-  background: var(--c-paper-2);
+  background: var(--c-paper-3);
   border: 1px solid var(--c-divider);
   color: var(--c-ink);
   font-size: 20px;
 }
 
-.rec-pause-btn:hover { background: var(--c-paper-3); border-color: var(--c-accent); }
+.rec-pause-btn:hover { background: var(--c-paper-2); border-color: var(--c-accent); }
 
 .rec-stop-btn {
   width: 76px;
@@ -1461,7 +1481,7 @@ body {
 .photo-preview {
   position: relative;
   margin-top: var(--sp-2);
-  background: var(--c-paper-2);
+  background: var(--c-paper-3);
   border: 1px solid var(--c-divider);
   border-radius: var(--r-md);
   overflow: hidden;
