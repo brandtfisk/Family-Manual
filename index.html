@@ -15,8 +15,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <style>
-  html.vault-locked #appShell { display: none !important; }
+  html.vault-locked #appShell,
+  html.vault-locked .fab { display: none !important; }
   html:not(.vault-locked) #vaultLockGate { display: none !important; }
+  .masthead-logo {
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: block;
+  }
   .vault-lock-gate {
     min-height: 100dvh;
     display: grid;
@@ -124,6 +133,7 @@
     <h1 class="hero-title">Their voice,<br><em>kept</em>.</h1>
     <p class="hero-sub">Record a recipe, a song, or a story before it fades. Everything stays on this device, and you can also transcribe what they say.</p>
     <div class="hero-actions">
+      <a href="album.html" class="hero-secondary-link">Grandma’s photo album &rarr;</a>
       <a href="recorder.html" class="hero-secondary-link">Open Vault Recorder &rarr;</a>
       <a href="game.html" class="hero-secondary-link">Play Reel Rolls &rarr;</a>
     </div>
