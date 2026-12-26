@@ -1068,6 +1068,17 @@ select option, optgroup {
 .rec-live-dot, .rec-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--c-danger); display: inline-block; }
 .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
 
+.rec-setup .mode-toggle,
+.mode-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
 .mode-btn {
   background: var(--c-paper-3);
   color: var(--c-ink);
@@ -1078,8 +1089,15 @@ select option, optgroup {
   flex-direction: column;
   gap: 4px;
   text-align: left;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  text-transform: none;
+  letter-spacing: 0;
+  transition: all 0.15s var(--ease-snap);
 }
 
+.mode-btn:hover { border-color: var(--c-accent); }
 .mode-btn.is-active { background: var(--c-accent); color: var(--c-paper); border-color: var(--c-accent); }
 
 .transcribe-toggle {
