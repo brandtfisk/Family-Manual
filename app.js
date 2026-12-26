@@ -757,7 +757,7 @@ function createTranscriber() {
             _rec = new SR();
             _rec.continuous = true;
             _rec.interimResults = true;
-            _rec.lang = lang || navigator.language || 'en-US';
+            _rec.lang = lang || 'en-US';
 
             _rec.onresult = (event) => {
                 let interim = '';
@@ -1787,8 +1787,7 @@ function init() {
         const langSelect = $('recLanguage');
         if (langSelect) {
             langSelect.innerHTML = '';
-            const browserLang = (navigator.language || 'en-US').toLowerCase();
-            let defaultCode = 'en-US';
+            const defaultCode = 'en-US';
             LANGUAGE_GROUPS.forEach(group => {
                 const og = document.createElement('optgroup');
                 og.label = group.group;
@@ -1797,10 +1796,6 @@ function init() {
                     opt.value = lang.code;
                     opt.textContent = lang.label;
                     og.appendChild(opt);
-                    if (lang.code.toLowerCase() === browserLang) defaultCode = lang.code;
-                    else if (defaultCode === 'en-US' && lang.code.toLowerCase().startsWith(browserLang.split('-')[0] + '-')) {
-                        defaultCode = lang.code;
-                    }
                 });
                 langSelect.appendChild(og);
             });
@@ -1970,7 +1965,7 @@ function init() {
                     transcriber.start((text) => {
                         recTranscript.textContent = text;
                         recTranscript.scrollTop = recTranscript.scrollHeight;
-                    }, langSelectEl ? langSelectEl.value : null);
+                    }, langSelectEl ? langSelectEl.value : 'en-US');
                 } catch (e) {
                     console.warn('Transcription start failed:', e);
                 }
