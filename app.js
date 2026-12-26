@@ -22,7 +22,7 @@
             addPerson:  'Add person',
             editPerson: 'Edit person',
             tagline:    'A family memory archive',
-            logo:       'booknotelogo2.png'
+            logo:       'booknotelogo.jpeg'
         }
     };
 
@@ -507,6 +507,12 @@ function createPersonStore() {
         getRecordingById(id) {
             return _recordings.find(r => r.id === id) || null;
         },
+        reloadFromStorage() {
+            _people = _loadJSON(KEY_PEOPLE, []);
+            _categories = _loadJSON(KEY_CATEGORIES, DEFAULT_CATEGORIES);
+            _recordings = _loadJSON(KEY_RECORDINGS, []);
+            _emit();
+        },
 
         getMeta: () => ({ ..._meta }),
         setMeta(patch) {
@@ -928,6 +934,14 @@ function init() {
     let _selectedCategoryFilter = 'all';
     let _selectedPersonFilter   = null;
     let _searchQuery            = '';
+    let _thumbBlobUrls          = [];
+
+    function _revokeThumbBlobUrls() {
+        _thumbBlobUrls.forEach(url => {
+            try { URL.revokeObjectURL(url); } catch {}
+        });
+        _thumbBlobUrls = [];
+    }
 
     let _recPersonId     = null;
     let _recCategoryId   = 'recipe';
@@ -1119,8 +1133,10 @@ function init() {
             thumb.appendChild(thumbImg);
             item.appendChild(thumb);
             archive.getBlob(rec.photoBlobId).then(record => {
-                if (record && record.blob) {
-                    thumbImg.src = URL.createObjectURL(record.blob);
+                if (record && record.blob && item.isConnected) {
+                    const url = URL.createObjectURL(record.blob);
+                    _thumbBlobUrls.push(url);
+                    thumbImg.src = url;
                 }
             }).catch(err => console.warn('Photo load failed:', err));
         }
@@ -1181,8 +1197,10 @@ function init() {
             photoWrap.appendChild(img);
             tile.appendChild(photoWrap);
             archive.getBlob(rec.photoBlobId).then(record => {
-                if (record && record.blob) {
-                    img.src = URL.createObjectURL(record.blob);
+                if (record && record.blob && tile.isConnected) {
+                    const url = URL.createObjectURL(record.blob);
+                    _thumbBlobUrls.push(url);
+                    img.src = url;
                 }
             }).catch(err => console.warn('Photo load failed:', err));
         } else {
@@ -1211,6 +1229,8 @@ function init() {
     }
 
     function renderRecordings(state) {
+        _revokeThumbBlobUrls();
+
         const filtered = searchIndex.search(
             state.recordings,
             state.people,
@@ -1295,6 +1315,19 @@ function init() {
             drive.schedulePushIndex();
         }
     });
+
+    window.addEventListener('family-manual:vault-synced', () => {
+        store.reloadFromStorage();
+        if (_currentDetailRecId) {
+            const rec = store.getRecordingById(_currentDetailRecId);
+            if (rec) {
+                updateDetailAttribution(rec);
+                $('flipTranscript').textContent = rec.transcript || '(NO TRANSCRIPT YET. TAP EDIT TO ADD ONE.)';
+            }
+        }
+    });
+
+    window.addEventListener('pagehide', _revokeThumbBlobUrls);
 
     /* ===== Search + filter handlers ===== */
 
