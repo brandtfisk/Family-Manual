@@ -70,29 +70,6 @@
     color: var(--c-muted);
     min-height: 1.2em;
   }
-  .hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .hero-secondary-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--c-divider);
-    background: var(--c-paper-2);
-    color: var(--c-ink);
-    font-size: 0.875rem;
-    font-weight: 500;
-    text-decoration: none;
-  }
-  .hero-secondary-link:hover {
-    border-color: var(--c-accent);
-  }
 </style>
 </head>
 <body>
@@ -131,11 +108,11 @@
   <section class="hero">
     <p class="hero-eyebrow">Living archive</p>
     <h1 class="hero-title">Their voice,<br><em>kept</em>.</h1>
-    <p class="hero-sub">Record a recipe, a song, or a story before it fades. Everything stays on this device, and you can also transcribe what they say.</p>
+    <p class="hero-sub">Record a recipe, a song, or a story before it fades. Everything stays on this device and syncs to your Google Drive vault.</p>
     <div class="hero-actions">
-      <a href="https://photos.google.com/share/AF1QipNSHJDSM1BhlzvpQ74FDhiijPQI3RsPkZnOu0f4q2SFLdC-OjCRidvo6I1UagooYQ" target="_blank" rel="noopener noreferrer" class="hero-secondary-link">Granny Ann’s Photo Album &rarr;</a>
-      <a href="recorder.html?v=38" class="hero-secondary-link">Open Vault Recorder &rarr;</a>
-      <a href="game.html?v=38" class="hero-secondary-link">Play Reel Rolls &rarr;</a>
+      <a href="https://photos.google.com/share/AF1QipNSHJDSM1BhlzvpQ74FDhiijPQI3RsPkZnOu0f4q2SFLdC-OjCRidvo6I1UagooYQ" target="_blank" rel="noopener noreferrer" class="hero-secondary-link">Granny Ann’s Album &rarr;</a>
+      <a href="recorder.html?v=38" class="hero-secondary-link">Vault Recorder &rarr;</a>
+      <a href="game.html?v=38" class="hero-secondary-link">Reel Rolls &rarr;</a>
     </div>
   </section>
 
@@ -181,9 +158,8 @@
 
     <!-- Empty state -->
     <div class="empty-state" id="emptyState" hidden>
-      <div class="empty-mark" aria-hidden="true"></div>
       <p class="empty-title">No recordings yet</p>
-      <p class="empty-copy">Tap the red button to record your first recipe, song, or story.</p>
+      <p class="empty-copy">Tap the indigo button to record your first recipe, song, or story.</p>
     </div>
   </section>
 
@@ -202,7 +178,7 @@
 </div>
 
 <!-- Floating record button -->
-<button type="button" class="fab" id="fabBtn" aria-label="Record a memory">
+<button type="button" class="fab" id="fabBtn" aria-label="Record a memory" data-tooltip="Record">
   <span class="fab-tooltip" aria-hidden="true">Record</span>
   <span class="fab-dot" aria-hidden="true"></span>
 </button>
@@ -338,7 +314,7 @@
             <input type="file" id="recPhotoFile" accept="image/*" hidden>
           </div>
           <div class="photo-preview" id="recPhotoPreview" hidden>
-            <img id="recPhotoPreviewImg" alt="Attached photo preview">
+            <img id="recPhotoPreviewImg" alt="">
             <button type="button" class="btn btn-ghost" id="recPhotoClearBtn">Remove</button>
           </div>
         </div>
