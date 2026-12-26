@@ -112,6 +112,12 @@
         });
     }
 
+    function emitVaultSynced(merged) {
+        try {
+            window.dispatchEvent(new CustomEvent('family-manual:vault-synced', { detail: merged }));
+        } catch {}
+    }
+
     function ensureTokenClient() {
         if (tokenClient) return tokenClient;
         if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
@@ -160,9 +166,11 @@
     }
 
     async function driveFetch(url, options = {}) {
-        const token = isSignedIn() ? accessToken : await signIn('');
+        if (!isSignedIn()) {
+            throw new Error('Not signed in to Family Manual Vault.');
+        }
         const headers = new Headers(options.headers || {});
-        headers.set('Authorization', `Bearer ${token}`);
+        headers.set('Authorization', `Bearer ${accessToken}`);
         const res = await fetch(url, { ...options, headers });
         if (res.status === 401) {
             clearToken();
@@ -318,7 +326,7 @@
     async function moveRecordingToDeleted(rec) {
         if (!rec) throw new Error('Missing recording metadata.');
         if (!isSignedIn()) {
-            await signIn('');
+            throw new Error('Not signed in to Family Manual Vault.');
         }
 
         const deletedFolderId = await getOrCreateSubfolder('Deleted', VAULT_FOLDER_ID);
@@ -562,7 +570,7 @@
         if (!rec) return rec;
         if (!isSignedIn()) {
             if (!opts.requireAuth) return rec;
-            await signIn('');
+            throw new Error('Not signed in to Family Manual Vault.');
         }
 
         const flightKey = String(rec.id || rec.title || 'rec');
@@ -638,8 +646,7 @@
                 changed = true;
             }
 
-            if (changed || needsSync) {
-                next.vaultSynced = true;
+            if (changed) {
                 current.recordings = (current.recordings || []).map(r => (r.id === next.id ? next : r));
                 current.updatedAt = Date.now();
                 writeLocalMetadata(current);
@@ -735,6 +742,7 @@
                 await uploadJsonFile(INDEX_FILENAME, localData, null);
                 writeLocalMetadata(localData);
                 applyGateUI(true, 'Synced · Family Manual Vault');
+                emitVaultSynced(localData);
                 return localData;
             }
 
@@ -754,6 +762,7 @@
             writeLocalMetadata(merged);
             await uploadJsonFile(INDEX_FILENAME, merged, existing.id);
             applyGateUI(true, 'Synced · Family Manual Vault');
+            emitVaultSynced(merged);
             return merged;
         }).catch(err => {
             lastSyncError = err.message;
