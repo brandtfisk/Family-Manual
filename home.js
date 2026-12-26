@@ -79,6 +79,15 @@
         }
     ];
 
+    let activeCardUrls = [];
+
+    function revokeCardUrls() {
+        activeCardUrls.forEach(url => {
+            try { URL.revokeObjectURL(url); } catch {}
+        });
+        activeCardUrls = [];
+    }
+
     /* ─── Storage helpers ─── */
     function loadJSON(key, fallback) {
         try {
@@ -144,7 +153,7 @@
         card.appendChild(desc);
 
         card.addEventListener('click', () => {
-            window.location.href = 'recorder.html';
+            window.location.href = 'recorder.html?v=38';
         });
 
         return card;
@@ -174,7 +183,9 @@
 
         getBlob(latestRec.photoBlobId).then(record => {
             if (record && record.blob && card.isConnected) {
-                img.src = URL.createObjectURL(record.blob);
+                const url = URL.createObjectURL(record.blob);
+                activeCardUrls.push(url);
+                img.src = url;
             }
         }).catch(err => console.warn('[home] Photo load failed:', err));
 
@@ -199,7 +210,7 @@
             if (allWithPhotos.length > 1) {
                 openGallery(slot, allWithPhotos);
             } else {
-                window.location.href = 'recorder.html';
+                window.location.href = 'recorder.html?v=38';
             }
         });
 
@@ -279,7 +290,8 @@
             tile.appendChild(tileCap);
 
             tile.addEventListener('click', () => {
-                window.location.href = 'recorder.html';
+                close();
+                window.location.href = 'recorder.html?v=38';
             });
 
             grid.appendChild(tile);
@@ -312,6 +324,8 @@
     function render() {
         const container = document.getElementById('homeRecordings');
         if (!container) return;
+
+        revokeCardUrls();
 
         const recordings = loadJSON(KEY_RECORDINGS, []);
         const people     = loadJSON(KEY_PEOPLE, []);
@@ -375,6 +389,8 @@
             render();
         }
     });
+
+    window.addEventListener('pagehide', revokeCardUrls);
 
     window.FamilyManualHomeRender = render;
     window.StoryPotMode = { get: activeMode, apply: applyMode };
