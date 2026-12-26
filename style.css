@@ -124,8 +124,6 @@ body {
   gap: var(--sp-1);
 }
 
-/* Home icon link — small, quiet circle in the masthead. Goes back to the
-   welcome page (index.html). Indigo glow on hover matches the FAB and CTA. */
 .home-link {
   display: inline-flex;
   align-items: center;
@@ -153,10 +151,6 @@ body {
   transform: scale(0.95);
 }
 
-/* ───────────────────────────────────────────────────────
-   MODE TOGGLE — Family Archive / Team Archive
-   Lives in the masthead under the home icon. Compact pill.
-   ─────────────────────────────────────────────────────── */
 .mode-toggle {
   display: inline-flex;
   background: var(--c-paper-2);
@@ -182,18 +176,14 @@ body {
   transition: all 0.15s ease;
 }
 
-.mode-toggle-btn:hover {
-  color: var(--c-ink);
-}
+.mode-toggle-btn:hover { color: var(--c-ink); }
 
 .mode-toggle-btn--active {
   background: var(--c-accent);
   color: var(--c-paper);
 }
 
-.mode-toggle-btn--active:hover {
-  color: var(--c-paper);
-}
+.mode-toggle-btn--active:hover { color: var(--c-paper); }
 
 .wordmark {
   font-family: var(--font-display);
@@ -266,9 +256,7 @@ body {
   transition: border-color 0.15s var(--ease-snap);
 }
 
-.search-section:focus-within {
-  border-color: var(--c-accent);
-}
+.search-section:focus-within { border-color: var(--c-accent); }
 
 .search-label {
   font-family: var(--font-mono);
@@ -374,6 +362,7 @@ body {
   gap: var(--sp-2);
   flex-shrink: 0;
   cursor: pointer;
+  position: relative;
 }
 
 .person-cell.is-selected .person-avatar {
@@ -439,9 +428,7 @@ body {
   transition: all 0.15s var(--ease-snap);
 }
 
-.filter-btn:hover {
-  border-color: var(--c-accent);
-}
+.filter-btn:hover { border-color: var(--c-accent); }
 
 .filter-btn.is-active {
   background: var(--c-accent);
@@ -471,9 +458,7 @@ body {
   transition: background 0.15s var(--ease-snap);
 }
 
-.recording-item:hover {
-  background: var(--c-paper-2);
-}
+.recording-item:hover { background: var(--c-paper-2); }
 
 .recording-cat-pill {
   font-family: var(--font-mono);
@@ -593,7 +578,7 @@ body {
    ────────────────────────────────────────────────────────────── */
 .fab {
   position: fixed;
-  bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0));
+  bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
   right: var(--sp-4);
   width: 60px;
   height: 60px;
@@ -617,9 +602,6 @@ body {
 
 .fab:active { transform: scale(0.96); }
 
-/* ──────────────────────────────────────────────────────────────
-   FAB TOOLTIP — "Record" label
-   ────────────────────────────────────────────────────────────── */
 .fab[data-tooltip] { position: fixed; }
 
 .fab[data-tooltip]::before,
@@ -853,10 +835,6 @@ body {
 
 .modal-actions--space { justify-content: space-between; }
 
-/* ───────────────────────────────────────────────────────
-   v2 FEATURES — detail action buttons, pencil edit, etc.
-   ─────────────────────────────────────────────────────── */
-
 .detail-actions-group {
   display: flex;
   flex-wrap: wrap;
@@ -887,17 +865,8 @@ body {
   background: var(--c-paper-3);
 }
 
-.btn-icon-text svg {
-  flex-shrink: 0;
-}
-
-.btn-icon-text span {
-  white-space: nowrap;
-}
-
-.person-cell {
-  position: relative;
-}
+.btn-icon-text svg { flex-shrink: 0; }
+.btn-icon-text span { white-space: nowrap; }
 
 .person-edit-btn {
   position: absolute;
@@ -928,10 +897,7 @@ body {
   transform: scale(1.1);
 }
 
-.person-edit-btn svg {
-  pointer-events: none;
-}
-
+.person-edit-btn svg { pointer-events: none; }
 .person-add .person-edit-btn { display: none; }
 
 @media (max-width: 540px) {
@@ -940,9 +906,7 @@ body {
     align-items: stretch;
     gap: 12px;
   }
-  .detail-actions-group {
-    justify-content: center;
-  }
+  .detail-actions-group { justify-content: center; }
 }
 .modal-actions .btn { flex: 1; min-width: 110px; }
 
@@ -1120,7 +1084,6 @@ body {
   letter-spacing: 0.05em;
 }
 
-/* Mode picker */
 .mode-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1140,9 +1103,7 @@ body {
   transition: all 0.15s var(--ease-snap);
 }
 
-.mode-btn:hover {
-  border-color: var(--c-accent);
-}
+.mode-btn:hover { border-color: var(--c-accent); }
 
 .mode-btn.is-active {
   background: var(--c-accent);
@@ -1167,7 +1128,6 @@ body {
   opacity: 0.85;
 }
 
-/* Transcribe toggle */
 .transcribe-row { display: flex; }
 
 .transcribe-toggle {
@@ -1202,7 +1162,6 @@ body {
 
 .transcribe-toggle.is-active .transcribe-pip { background: var(--c-paper); }
 
-/* Active recording context */
 .rec-context {
   background: var(--c-paper-2);
   border: 1px solid var(--c-divider);
@@ -1234,7 +1193,6 @@ body {
   align-self: center;
 }
 
-/* Video preview */
 .rec-video-wrap {
   width: 100%;
   aspect-ratio: 4 / 3;
@@ -1248,7 +1206,6 @@ body {
 
 #recVideo { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-/* Big timer */
 .rec-timer {
   font-family: var(--font-display);
   font-weight: 600;
@@ -1261,7 +1218,6 @@ body {
   letter-spacing: -0.04em;
 }
 
-/* Live waveform */
 .rec-wave {
   display: flex;
   align-items: center;
@@ -1279,7 +1235,6 @@ body {
   min-height: 4px;
 }
 
-/* Live transcription preview */
 .rec-transcript-wrap {
   background: var(--c-paper-2);
   border: 1px solid var(--c-divider);
@@ -1307,7 +1262,6 @@ body {
   overflow-y: auto;
 }
 
-/* Recording controls */
 .rec-controls {
   display: flex;
   gap: var(--sp-3);
@@ -1464,7 +1418,7 @@ body {
    ────────────────────────────────────────────────────────────── */
 .toast {
   position: fixed;
-  bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0));
+  bottom: calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%) translateY(20px);
   background: var(--c-ink);
